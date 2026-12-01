@@ -265,23 +265,22 @@ function evaluate(tokens) {
    ============================================================ */
 
 // Максимальные ограничения для производительности
-const MAX_DEPTH = 2;          // вложенность скобок
-const MAX_GLUE = 3;           // сколько цифр можно склеить подряд
-const MAX_CHECKED = 200000;   // жёсткий лимит проверенных вариантов
+const MAX_DEPTH = 1;          // было 2 — снижаем вложенность
+const MAX_GLUE = 2;           // было 3 — максимум 2 цифры в склейке
+const MAX_CHECKED = 20000;    // было 200000 — снижаем в 10 раз
 
 function collectNumbers(digits) {
-  // Возвращает список всех чисел, которые можно составить склейкой
-  // от 1 до MAX_GLUE доступных цифр. Учитываем ведущий ноль отдельно.
   const out = new Set();
+  const MAX_NUMBERS = 60;                       // <-- добавить
   const rec = (prefix, depth) => {
+    if (out.size >= MAX_NUMBERS) return;        // <-- добавить
     if (prefix.length > 0) {
       const n = parseInt(prefix, 10);
       if (!isNaN(n)) out.add(n);
     }
     if (depth >= MAX_GLUE) return;
     for (const d of digits) {
-      // Первая цифра не может быть 0, если длина > 1 — иначе «01» = 1,
-      // это дубликат и путаница. Разрешим 0 только как одиночную цифру.
+      if (out.size >= MAX_NUMBERS) return;      // <-- добавить
       if (prefix.length === 0 && d === 0) {
         out.add(0);
         continue;
@@ -313,21 +312,23 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
 
   const MAX_TOKENS = 11;
 
-  const pushNumber = (tokens, cost, depth) => {
+ const pushNumber = (tokens, cost, depth) => {
     for (const n of numbers) {
+      if (found >= minSolutions || checked >= MAX_CHECKED) return;
       if (cost + 1 > maxPresses) continue;
       tokens.push(n);
       explore(tokens, cost + 1, depth, false);
       tokens.pop();
-      if (found >= minSolutions || checked >= MAX_CHECKED) return;
     }
   };
 
-  const explore = (tokens, cost, depth, lastWasNumber) => {
-    if (found >= minSolutions || checked >= MAX_CHECKED) return;
+ const explore = (tokens, cost, depth, lastWasNumber) => {
+    if (found >= minSolutions) return;
+    if (checked >= MAX_CHECKED) return;
+    checked++;                                    // <-- считаем каждый вход
+    if (checked >= MAX_CHECKED) return;
+
     if (tokens.length > 0) {
-      // Проверяем текущее выражение
-      checked++;
       const v = evaluate(tokens);
       if (v !== null && Math.abs(v - target) < 1e-9) {
         found++;
@@ -338,7 +339,6 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
     if (tokens.length >= MAX_TOKENS) return;
 
     if (lastWasNumber) {
-      // Можно поставить оператор или закрыть скобку
       for (const op of ops) {
         tokens.push(op);
         explore(tokens, cost + 1, depth, false);
@@ -352,7 +352,6 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
         if (found >= minSolutions || checked >= MAX_CHECKED) return;
       }
     } else {
-      // Можно поставить число или открыть скобку
       pushNumber(tokens, cost, depth);
       if (found >= minSolutions || checked >= MAX_CHECKED) return;
       if (hasParen && depth < MAX_DEPTH) {
@@ -386,24 +385,42 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
    ============================================================ */
 
 function generateEnemy(buttons) {
-  // Насколько большой диапазон целей — зависит от «мощности» набора кнопок
   const power = buttons.length;
   const maxTarget = Math.min(999, 20 + power * 25);
 
-  for (let attempt = 0; attempt < 120; attempt++) {
+  // Жёсткий бюджет времени: 800 мс на всю генерацию
+  const startTime = performance.now();
+  const TIME_BUDGET = 800;
+
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (performance.now() - startTime > TIME_BUDGET) break;
+
     const target = 1 + Math.floor(Math.random() * maxTarget);
+
+    // Сначала быстрая проверка: есть ли вообще решение при лимите 9
+    const anySolution = countSolutions(target, buttons, 9, 1);
+    if (anySolution < 1) continue;
+
     let bestLimit = null;
     for (let limit = 1; limit <= 9; limit++) {
+      if (performance.now() - startTime > TIME_BUDGET) break;
       const cnt = countSolutions(target, buttons, limit, 3);
       if (cnt >= 3) { bestLimit = limit; break; }
     }
     if (bestLimit === null) continue;
+
+    if (performance.now() - startTime > TIME_BUDGET) {
+      // Время вышло, но враг уже валиден — берём его
+      return { target, limit: bestLimit };
+    }
+
     const wide = countSolutions(target, buttons, bestLimit + 4, 7);
     if (wide >= 7) {
       return { target, limit: bestLimit };
     }
   }
-  return { target: 1 + Math.floor(Math.random() * 20), limit: 5 };
+  // Fallback: простой враг, который точно решается
+  return { target: 5, limit: 3 };
 }
 
 /* ============================================================
@@ -449,14 +466,21 @@ const game = {
   },
 
   newEnemy() {
-    const { target, limit } = generateEnemy(this.buttons);
-    this.target = target;
-    this.pressLimit = limit;
-    this.expression = [];
-    this.pressesUsed = 0;
-    this.awaitingUpgrade = false;
-    this.upgradeChoices = [];
-    save();
+    loadingEl.classList.add("show");
+    render();
+    // Даём браузеру отрисовать оверлей, потом генерируем
+    setTimeout(() => {
+      const { target, limit } = generateEnemy(this.buttons);
+      this.target = target;
+      this.pressLimit = limit;
+      this.expression = [];
+      this.pressesUsed = 0;
+      this.awaitingUpgrade = false;
+      this.upgradeChoices = [];
+      loadingEl.classList.remove("show");
+      save();
+      render();
+    }, 30);
   },
 
   availableButtons() {
@@ -810,12 +834,21 @@ function init() {
   resizePaper();
   const loaded = load();
   if (!loaded || game.target === null) {
-    // Первый запуск или повреждённое сохранение
-    game.reset();
-  } else if (game.awaitingUpgrade && game.upgradeChoices.length > 0) {
-    showUpgradeOverlay();
+    // Показываем загрузку и генерируем врага в следующем тике,
+    // чтобы браузер успел отрисовать интерфейс
+    loadingEl.classList.add("show");
+    render();
+    setTimeout(() => {
+      game.reset();
+      loadingEl.classList.remove("show");
+      render();
+    }, 50);
+  } else {
+    if (game.awaitingUpgrade && game.upgradeChoices.length > 0) {
+      showUpgradeOverlay();
+    }
+    render();
   }
-  render();
 }
 
 requestAnimationFrame(init);
