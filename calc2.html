@@ -165,6 +165,20 @@
 "use strict";
 
 /* ============================================================
+   0. КЭШ DOM-ЭЛЕМЕНТОВ (объявляем ДО всего, чтобы не было TDZ)
+   ============================================================ */
+
+const loadingEl = document.getElementById("loading");
+const overlayEl = document.getElementById("overlay");
+const upgradesEl = document.getElementById("upgrades");
+const deathOverlayEl = document.getElementById("death-overlay");
+const restartBtn = document.getElementById("restart-btn");
+const pencilBtn = document.getElementById("pencil-btn");
+const eraserBtn = document.getElementById("eraser-btn");
+const paperCanvas = document.getElementById("paper");
+const paperCtx = paperCanvas.getContext("2d");
+
+/* ============================================================
    1. ПАРСЕР ВЫРАЖЕНИЙ (рекурсивный спуск, без eval)
    ============================================================ */
 
@@ -261,26 +275,26 @@ function evaluate(tokens) {
 }
 
 /* ============================================================
-   2. ПОДСЧЁТ РЕШЕНИЙ (со склейкой цифр и скобками)
+   2. ПОДСЧЁТ РЕШЕНИЙ (склейка цифр + скобки)
    ============================================================ */
 
-// Максимальные ограничения для производительности
-const MAX_DEPTH = 1;          // было 2 — снижаем вложенность
-const MAX_GLUE = 2;           // было 3 — максимум 2 цифры в склейке
-const MAX_CHECKED = 20000;    // было 200000 — снижаем в 10 раз
+const MAX_DEPTH = 1;
+const MAX_GLUE = 2;
+const MAX_CHECKED = 20000;
+const MAX_TOKENS = 11;
 
 function collectNumbers(digits) {
   const out = new Set();
-  const MAX_NUMBERS = 60;                       // <-- добавить
+  const MAX_NUMBERS = 60;
   const rec = (prefix, depth) => {
-    if (out.size >= MAX_NUMBERS) return;        // <-- добавить
+    if (out.size >= MAX_NUMBERS) return;
     if (prefix.length > 0) {
       const n = parseInt(prefix, 10);
       if (!isNaN(n)) out.add(n);
     }
     if (depth >= MAX_GLUE) return;
     for (const d of digits) {
-      if (out.size >= MAX_NUMBERS) return;      // <-- добавить
+      if (out.size >= MAX_NUMBERS) return;
       if (prefix.length === 0 && d === 0) {
         out.add(0);
         continue;
@@ -304,15 +318,9 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
   let found = 0;
   let checked = 0;
 
-  // Генерация выражений рекурсивно.
-  // Мы строим токены и параллельно считаем «стоимость» в нажатиях.
-  // Скобки бесплатны, поэтому в стоимость не входят.
-  // Ограничение: суммарная длина токенов <= maxPresses + запас на скобки.
-  // Чтобы не взорваться, ограничим количество токенов <= 11.
-
-  const MAX_TOKENS = 11;
-
- const pushNumber = (tokens, cost, depth) => {
+  // ВАЖНО: function-декларации поднимаются (hoisted), поэтому
+  // pushNumber и explore могут ссылаться друг на друга безопасно.
+  function pushNumber(tokens, cost, depth) {
     for (const n of numbers) {
       if (found >= minSolutions || checked >= MAX_CHECKED) return;
       if (cost + 1 > maxPresses) continue;
@@ -320,13 +328,12 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
       explore(tokens, cost + 1, depth, false);
       tokens.pop();
     }
-  };
+  }
 
- const explore = (tokens, cost, depth, lastWasNumber) => {
+  function explore(tokens, cost, depth, lastWasNumber) {
     if (found >= minSolutions) return;
     if (checked >= MAX_CHECKED) return;
-    checked++;                                    // <-- считаем каждый вход
-    if (checked >= MAX_CHECKED) return;
+    checked++;
 
     if (tokens.length > 0) {
       const v = evaluate(tokens);
@@ -361,34 +368,27 @@ function countSolutions(target, buttons, maxPresses, minSolutions) {
         if (found >= minSolutions || checked >= MAX_CHECKED) return;
       }
     }
-  };
+  }
 
-  // Старт: выражение начинается с числа или открывающей скобки
+  // Старт: число или открывающая скобка
   pushNumber([], 0, 0);
   if (found >= minSolutions) return found;
   if (hasParen) {
-    // Начинаем с "("
-    const startWithParen = (tokens, cost, depth) => {
-      if (found >= minSolutions || checked >= MAX_CHECKED) return;
-      tokens.push("(");
-      explore(tokens, cost, depth + 1, false);
-      tokens.pop();
-    };
-    startWithParen([], 0, 0);
+    const tokens = [];
+    tokens.push("(");
+    explore(tokens, 0, 1, false);
   }
   return found;
 }
 
 /* ============================================================
    3. ГЕНЕРАЦИЯ ВРАГА
-   Диапазон целей растёт с количеством кнопок.
    ============================================================ */
 
 function generateEnemy(buttons) {
   const power = buttons.length;
   const maxTarget = Math.min(999, 20 + power * 25);
 
-  // Жёсткий бюджет времени: 800 мс на всю генерацию
   const startTime = performance.now();
   const TIME_BUDGET = 800;
 
@@ -397,7 +397,6 @@ function generateEnemy(buttons) {
 
     const target = 1 + Math.floor(Math.random() * maxTarget);
 
-    // Сначала быстрая проверка: есть ли вообще решение при лимите 9
     const anySolution = countSolutions(target, buttons, 9, 1);
     if (anySolution < 1) continue;
 
@@ -410,7 +409,6 @@ function generateEnemy(buttons) {
     if (bestLimit === null) continue;
 
     if (performance.now() - startTime > TIME_BUDGET) {
-      // Время вышло, но враг уже валиден — берём его
       return { target, limit: bestLimit };
     }
 
@@ -419,8 +417,9 @@ function generateEnemy(buttons) {
       return { target, limit: bestLimit };
     }
   }
-  // Fallback: простой враг, который точно решается
-  return { target: 5, limit: 3 };
+  // Fallback: враг, который точно решается 1+1+1+1+1 = 5 при лимите 5
+  console.warn("generateEnemy: fallback");
+  return { target: 5, limit: 5 };
 }
 
 /* ============================================================
@@ -429,8 +428,6 @@ function generateEnemy(buttons) {
 
 const SAVE_KEY = "calc_rogue_save_v2";
 
-// Улучшения, которые выдаются после победы.
-// Скобки, карандаш и ластик — по умолчанию, в пуле их нет.
 const ALL_UPGRADES = [
   "4","5","6","7","8","9","0",
   "*","/","**","sqrt"
@@ -445,10 +442,11 @@ const game = {
   pressesUsed: 0,
   awaitingUpgrade: false,
   upgradeChoices: [],
-  pool: [],
+  pool: ALL_UPGRADES.slice(),
   drawingEnabled: true,
   eraserEnabled: true,
   tool: "pencil",
+  generating: false,   // защита от повторного входа
 
   reset() {
     this.buttons = [1, 2, 3, "+", "-", "(", ")"];
@@ -462,21 +460,31 @@ const game = {
     this.tool = "pencil";
     clearPaper();
     this.newEnemy();
-    save();
   },
 
   newEnemy() {
+    if (this.generating) return;
+    this.generating = true;
     loadingEl.classList.add("show");
     render();
-    // Даём браузеру отрисовать оверлей, потом генерируем
+
     setTimeout(() => {
-      const { target, limit } = generateEnemy(this.buttons);
-      this.target = target;
-      this.pressLimit = limit;
-      this.expression = [];
-      this.pressesUsed = 0;
-      this.awaitingUpgrade = false;
-      this.upgradeChoices = [];
+      try {
+        const { target, limit } = generateEnemy(this.buttons);
+        this.target = target;
+        this.pressLimit = limit;
+        this.expression = [];
+        this.pressesUsed = 0;
+        this.awaitingUpgrade = false;
+        this.upgradeChoices = [];
+      } catch (e) {
+        console.error("newEnemy error:", e);
+        this.target = 5;
+        this.pressLimit = 5;
+        this.expression = [];
+        this.pressesUsed = 0;
+      }
+      this.generating = false;
       loadingEl.classList.remove("show");
       save();
       render();
@@ -488,7 +496,7 @@ const game = {
   },
 
   press(btn) {
-    if (this.awaitingUpgrade || this.target === null) return;
+    if (this.awaitingUpgrade || this.target === null || this.generating) return;
 
     if (btn === "backspace") {
       if (this.expression.length > 0) {
@@ -518,7 +526,6 @@ const game = {
       return;
     }
 
-    // Скобки бесплатны
     if (btn === "(" || btn === ")") {
       this.expression.push(btn);
       save(); render();
@@ -532,9 +539,8 @@ const game = {
   },
 
   applyUpgrade(upg) {
-    if (upg === "sqrt" || upg === "(" || upg === ")" || upg === "**" || upg === "*" || upg === "/") {
-      if (!this.buttons.includes(upg)) this.buttons.push(upg);
-    } else if (upg === "+" || upg === "-") {
+    if (upg === "sqrt" || upg === "**" || upg === "*" || upg === "/" ||
+        upg === "(" || upg === ")" || upg === "+" || upg === "-") {
       if (!this.buttons.includes(upg)) this.buttons.push(upg);
     } else if (/^\d$/.test(upg)) {
       const n = parseInt(upg, 10);
@@ -542,9 +548,8 @@ const game = {
     }
     const idx = this.pool.indexOf(upg);
     if (idx >= 0) this.pool.splice(idx, 1);
-    this.newEnemy();
     hideUpgradeOverlay();
-    save(); render();
+    this.newEnemy();
   }
 };
 
@@ -587,8 +592,8 @@ function load() {
     if (!d || typeof d !== "object") return false;
     if (!Array.isArray(d.buttons) || d.buttons.length === 0) return false;
     if (typeof d.lives !== "number") return false;
-    // Валидация: если target некорректен, начинаем заново
     if (d.target !== null && (typeof d.target !== "number" || !isFinite(d.target))) return false;
+    if (d.pressLimit !== null && (typeof d.pressLimit !== "number" || !isFinite(d.pressLimit))) return false;
 
     game.buttons = d.buttons;
     game.expression = Array.isArray(d.expression) ? d.expression : [];
@@ -627,7 +632,6 @@ function labelFor(btn) {
 function buildKeys() {
   const keysEl = document.getElementById("keys");
   keysEl.innerHTML = "";
-  // Порядок: сначала числа и операции, скобки, потом = и ⌫
   const nums = game.buttons.filter(b => typeof b === "number");
   const ops = game.buttons.filter(b => typeof b === "string" && b !== "(" && b !== ")");
   const all = nums.concat(ops, ["(", ")"], ["=", "backspace"]);
@@ -670,25 +674,19 @@ function render() {
     let enabled = true;
     if (btn === "=" || btn === "backspace" || btn === "(" || btn === ")") enabled = true;
     else if (game.pressesUsed >= game.pressLimit) enabled = false;
-    if (game.awaitingUpgrade) enabled = false;
+    if (game.awaitingUpgrade || game.generating) enabled = false;
     el.classList.toggle("disabled", !enabled);
   }
 
-  const pencilBtn = document.getElementById("pencil-btn");
-  const eraserBtn = document.getElementById("eraser-btn");
   pencilBtn.classList.toggle("active", game.tool === "pencil");
   eraserBtn.classList.toggle("active", game.tool === "eraser");
-
-  const paperEl = document.getElementById("paper");
-  paperEl.classList.toggle("erasing", game.tool === "eraser");
+  paperCanvas.classList.toggle("erasing", game.tool === "eraser");
 }
 
 /* ============================================================
    6. ЛИСТИК
    ============================================================ */
 
-const paperCanvas = document.getElementById("paper");
-const paperCtx = paperCanvas.getContext("2d");
 let drawing = false;
 let lastPt = null;
 
@@ -761,11 +759,6 @@ window.addEventListener("touchend", endDraw);
    7. ОВЕРЛЕИ
    ============================================================ */
 
-const overlay = document.getElementById("overlay");
-const upgradesEl = document.getElementById("upgrades");
-const deathOverlay = document.getElementById("death-overlay");
-const loadingEl = document.getElementById("loading");
-
 function showUpgradeOverlay() {
   upgradesEl.innerHTML = "";
   for (const upg of game.upgradeChoices) {
@@ -778,14 +771,14 @@ function showUpgradeOverlay() {
     card.addEventListener("click", () => game.applyUpgrade(upg));
     upgradesEl.appendChild(card);
   }
-  overlay.classList.add("show");
+  overlayEl.classList.add("show");
 }
 
-function hideUpgradeOverlay() { overlay.classList.remove("show"); }
-function showDeathOverlay() { deathOverlay.classList.add("show"); }
+function hideUpgradeOverlay() { overlayEl.classList.remove("show"); }
+function showDeathOverlay() { deathOverlayEl.classList.add("show"); }
 
-document.getElementById("restart-btn").addEventListener("click", () => {
-  deathOverlay.classList.remove("show");
+restartBtn.addEventListener("click", () => {
+  deathOverlayEl.classList.remove("show");
   hideUpgradeOverlay();
   clearSave();
   game.reset();
@@ -793,11 +786,11 @@ document.getElementById("restart-btn").addEventListener("click", () => {
 });
 
 /* ============================================================
-   8. КЛАВИАТУРА
+   8. КЛАВИАТУРА И ИНСТРУМЕНТЫ
    ============================================================ */
 
 window.addEventListener("keydown", (e) => {
-  if (game.awaitingUpgrade) return;
+  if (game.awaitingUpgrade || game.generating) return;
   const map = {
     "1": 1, "2": 2, "3": 3, "4": 4, "5": 5,
     "6": 6, "7": 7, "8": 8, "9": 9, "0": 0,
@@ -813,10 +806,10 @@ window.addEventListener("keydown", (e) => {
   game.press(btn);
 });
 
-document.getElementById("pencil-btn").addEventListener("click", () => {
+pencilBtn.addEventListener("click", () => {
   game.tool = "pencil"; save(); render();
 });
-document.getElementById("eraser-btn").addEventListener("click", () => {
+eraserBtn.addEventListener("click", () => {
   if (!game.eraserEnabled) return;
   game.tool = "eraser"; save(); render();
 });
@@ -834,15 +827,21 @@ function init() {
   resizePaper();
   const loaded = load();
   if (!loaded || game.target === null) {
-    // Показываем загрузку и генерируем врага в следующем тике,
-    // чтобы браузер успел отрисовать интерфейс
-    loadingEl.classList.add("show");
-    render();
-    setTimeout(() => {
-      game.reset();
-      loadingEl.classList.remove("show");
-      render();
-    }, 50);
+    // Сбрасываем и генерируем первого врага асинхронно
+    game.buttons = [1, 2, 3, "+", "-", "(", ")"];
+    game.expression = [];
+    game.lives = 3;
+    game.awaitingUpgrade = false;
+    game.upgradeChoices = [];
+    game.pool = ALL_UPGRADES.slice();
+    game.drawingEnabled = true;
+    game.eraserEnabled = true;
+    game.tool = "pencil";
+    game.target = null;
+    game.pressLimit = null;
+    game.pressesUsed = 0;
+    game.generating = false;
+    game.newEnemy();
   } else {
     if (game.awaitingUpgrade && game.upgradeChoices.length > 0) {
       showUpgradeOverlay();
