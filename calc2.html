@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Calculator Rogue — Prototype</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #1e1e23; color: #e6e6e6;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+  }
+  #app {
+    display: flex; flex-direction: column; height: 100%;
+    max-width: 1100px; margin: 0 auto; padding: 10px;
+    gap: 10px;
+  }
+  #topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 10px;
+    background: #26262d; padding: 10px 14px; border-radius: 10px;
+  }
+  .stat { font-size: 16px; }
+  .stat b { color: #6cff6c; }
+  .lives { color: #ff6c6c; letter-spacing: 2px; }
+  #main {
+    display: flex; flex: 1; gap: 10px; min-height: 0;
+  }
+  #calc-side {
+    flex: 1.2; display: flex; flex-direction: column; gap: 8px;
+    min-width: 0;
+  }
+  #display {
+    background: #0d1a0d; border: 2px solid #3a5a3a; border-radius: 10px;
+    padding: 10px 14px; min-height: 70px;
+    display: flex; flex-direction: column; justify-content: center;
+    font-family: 'Courier New', monospace;
+  }
+  #expr {
+    font-size: 26px; color: #6cff6c; word-break: break-all;
+    min-height: 32px;
+  }
+  #target-line { font-size: 14px; color: #9a9a9a; margin-top: 4px; }
+  #keys {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+    flex: 1;
+  }
+  .key {
+    background: #3c3c46; border: 2px solid #5a5a6a; border-radius: 10px;
+    color: #e6e6e6; font-size: 24px; font-weight: 600;
+    cursor: pointer; user-select: none;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 52px; transition: background 0.08s;
+  }
+  .key:hover { background: #4c4c5a; }
+  .key:active { background: #6a6a7e; }
+  .key.disabled { opacity: 0.3; cursor: not-allowed; }
+  .key.equals { background: #2a5a2a; border-color: #4a8a4a; }
+  .key.equals:hover { background: #3a6a3a; }
+  .key.backspace { background: #5a2a2a; border-color: #8a4a4a; }
+  .key.backspace:hover { background: #6a3a3a; }
+  .key.paren { background: #2a3a5a; border-color: #4a6a8a; }
+  .key.paren:hover { background: #3a4a6a; }
+
+  #paper-side {
+    flex: 1; display: flex; flex-direction: column; gap: 8px;
+    min-width: 0;
+  }
+  #paper-tools {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .tool-btn {
+    background: #3c3c46; border: 2px solid #5a5a6a; border-radius: 8px;
+    color: #e6e6e6; padding: 8px 14px; font-size: 14px; cursor: pointer;
+    user-select: none;
+  }
+  .tool-btn.active { background: #6a6a8e; border-color: #9a9ac0; }
+  .tool-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  #paper {
+    flex: 1; background: #f5f0e1; border: 2px solid #b0a890;
+    border-radius: 10px; touch-action: none; cursor: crosshair;
+    min-height: 200px;
+  }
+  #paper.erasing { cursor: cell; }
+
+  #overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+    display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 20px; padding: 20px;
+    z-index: 100;
+  }
+  #overlay.show { display: flex; }
+  #overlay h2 { color: #6cff6c; font-size: 28px; margin: 0; }
+  #upgrades { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .upgrade-card {
+    background: #3c3c46; border: 2px solid #6a6a8e; border-radius: 12px;
+    padding: 20px 28px; font-size: 22px; cursor: pointer;
+    min-width: 120px; text-align: center; transition: transform 0.1s;
+  }
+  .upgrade-card:hover { transform: scale(1.05); background: #4c4c5a; }
+  #death-overlay {
+    position: fixed; inset: 0; background: rgba(60,0,0,0.9);
+    display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 20px; z-index: 200; color: #ff6c6c;
+  }
+  #death-overlay.show { display: flex; }
+  #death-overlay h2 { font-size: 36px; margin: 0; }
+  #death-overlay button {
+    background: #6a2a2a; border: 2px solid #aa4a4a; color: #fff;
+    padding: 12px 30px; font-size: 20px; border-radius: 10px; cursor: pointer;
+  }
+  #loading {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: none; align-items: center; justify-content: center;
+    z-index: 300; color: #6cff6c; font-size: 24px;
+  }
+  #loading.show { display: flex; }
+  @media (max-width: 800px) {
+    #main { flex-direction: column; }
+    #calc-side, #paper-side { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="stat">Цель: <b id="target">—</b></div>
+    <div class="stat">Нажатий: <b id="presses">0 / 0</b></div>
+    <div class="stat lives" id="lives">♥♥♥</div>
+  </div>
+  <div id="main">
+    <div id="calc-side">
+      <div id="display">
+        <div id="expr">—</div>
+        <div id="target-line">Цель: —</div>
+      </div>
+      <div id="keys"></div>
+    </div>
+    <div id="paper-side">
+      <div id="paper-tools">
+        <button class="tool-btn active" id="pencil-btn">✏️ Карандаш</button>
+        <button class="tool-btn" id="eraser-btn">🧽 Ластик</button>
+      </div>
+      <canvas id="paper"></canvas>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <h2>Победа! Выбери улучшение</h2>
+  <div id="upgrades"></div>
+</div>
+
+<div id="death-overlay">
+  <h2>💀 Калькулятор сгорел</h2>
+  <p>Три ошибки — и забег окончен. Прогресс сброшен.</p>
+  <button id="restart-btn">Начать заново</button>
+</div>
+
+<div id="loading">Считаем возможные решения…</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   1. ПАРСЕР ВЫРАЖЕНИЙ (рекурсивный спуск, без eval)
+   ============================================================ */
+
+class Parser {
+  constructor(tokens) {
+    this.toks = tokens;
+    this.pos = 0;
+  }
+  peek() { return this.toks[this.pos]; }
+  next() { return this.toks[this.pos++]; }
+  eof() { return this.pos >= this.toks.length; }
+
+  parse() {
+    const v = this.expr();
+    if (!this.eof()) throw new Error("Лишние токены");
+    return v;
+  }
+  expr() {
+    let v = this.term();
+    while (!this.eof() && (this.peek() === "+" || this.peek() === "-")) {
+      const op = this.next();
+      const r = this.term();
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  }
+  term() {
+    let v = this.factor();
+    while (!this.eof() && (this.peek() === "*" || this.peek() === "/")) {
+      const op = this.next();
+      const r = this.factor();
+      if (op === "*") v *= r;
+      else {
+        if (r === 0) throw new Error("Деление на ноль");
+        v /= r;
+      }
+    }
+    return v;
+  }
+  factor() {
+    let v = this.unary();
+    if (!this.eof() && this.peek() === "**") {
+      this.next();
+      const r = this.factor();
+      v = Math.pow(v, r);
+      if (!isFinite(v)) throw new Error("Переполнение");
+    }
+    return v;
+  }
+  unary() {
+    if (!this.eof() && this.peek() === "-") {
+      this.next();
+      return -this.unary();
+    }
+    if (!this.eof() && this.peek() === "+") {
+      this.next();
+      return this.unary();
+    }
+    return this.primary();
+  }
+  primary() {
+    if (this.eof()) throw new Error("Неожиданный конец");
+    const t = this.next();
+    if (typeof t === "number") return t;
+    if (t === "sqrt") {
+      if (this.eof() || this.peek() !== "(") throw new Error("sqrt без (");
+      this.next();
+      const v = this.expr();
+      if (this.eof() || this.peek() !== ")") throw new Error("sqrt без )");
+      this.next();
+      if (v < 0) throw new Error("sqrt от отрицательного");
+      return Math.sqrt(v);
+    }
+    if (t === "(") {
+      const v = this.expr();
+      if (this.eof() || this.peek() !== ")") throw new Error("Нет )");
+      this.next();
+      return v;
+    }
+    throw new Error("Неожиданный токен: " + t);
+  }
+}
+
+function evaluate(tokens) {
+  if (!tokens || tokens.length === 0) return null;
+  try {
+    const p = new Parser(tokens);
+    const v = p.parse();
+    if (typeof v !== "number" || !isFinite(v)) return null;
+    return v;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* ============================================================
+   2. ПОДСЧЁТ РЕШЕНИЙ (со склейкой цифр и скобками)
+   ============================================================ */
+
+// Максимальные ограничения для производительности
+const MAX_DEPTH = 2;          // вложенность скобок
+const MAX_GLUE = 3;           // сколько цифр можно склеить подряд
+const MAX_CHECKED = 200000;   // жёсткий лимит проверенных вариантов
+
+function collectNumbers(digits) {
+  // Возвращает список всех чисел, которые можно составить склейкой
+  // от 1 до MAX_GLUE доступных цифр. Учитываем ведущий ноль отдельно.
+  const out = new Set();
+  const rec = (prefix, depth) => {
+    if (prefix.length > 0) {
+      const n = parseInt(prefix, 10);
+      if (!isNaN(n)) out.add(n);
+    }
+    if (depth >= MAX_GLUE) return;
+    for (const d of digits) {
+      // Первая цифра не может быть 0, если длина > 1 — иначе «01» = 1,
+      // это дубликат и путаница. Разрешим 0 только как одиночную цифру.
+      if (prefix.length === 0 && d === 0) {
+        out.add(0);
+        continue;
+      }
+      rec(prefix + String(d), depth + 1);
+    }
+  };
+  rec("", 0);
+  return Array.from(out);
+}
+
+function countSolutions(target, buttons, maxPresses, minSolutions) {
+  const digits = buttons.filter(b => typeof b === "number");
+  const ops = buttons.filter(b => b === "+" || b === "-" || b === "*" || b === "/" || b === "**");
+  const hasParen = buttons.includes("(") && buttons.includes(")");
+  if (digits.length === 0) return 0;
+
+  const numbers = collectNumbers(digits);
+  if (numbers.length === 0) return 0;
+
+  let found = 0;
+  let checked = 0;
+
+  // Генерация выражений рекурсивно.
+  // Мы строим токены и параллельно считаем «стоимость» в нажатиях.
+  // Скобки бесплатны, поэтому в стоимость не входят.
+  // Ограничение: суммарная длина токенов <= maxPresses + запас на скобки.
+  // Чтобы не взорваться, ограничим количество токенов <= 11.
+
+  const MAX_TOKENS = 11;
+
+  const pushNumber = (tokens, cost, depth) => {
+    for (const n of numbers) {
+      if (cost + 1 > maxPresses) continue;
+      tokens.push(n);
+      explore(tokens, cost + 1, depth, false);
+      tokens.pop();
+      if (found >= minSolutions || checked >= MAX_CHECKED) return;
+    }
+  };
+
+  const explore = (tokens, cost, depth, lastWasNumber) => {
+    if (found >= minSolutions || checked >= MAX_CHECKED) return;
+    if (tokens.length > 0) {
+      // Проверяем текущее выражение
+      checked++;
+      const v = evaluate(tokens);
+      if (v !== null && Math.abs(v - target) < 1e-9) {
+        found++;
+        if (found >= minSolutions) return;
+      }
+    }
+    if (cost >= maxPresses) return;
+    if (tokens.length >= MAX_TOKENS) return;
+
+    if (lastWasNumber) {
+      // Можно поставить оператор или закрыть скобку
+      for (const op of ops) {
+        tokens.push(op);
+        explore(tokens, cost + 1, depth, false);
+        tokens.pop();
+        if (found >= minSolutions || checked >= MAX_CHECKED) return;
+      }
+      if (hasParen && depth > 0) {
+        tokens.push(")");
+        explore(tokens, cost, depth - 1, true);
+        tokens.pop();
+        if (found >= minSolutions || checked >= MAX_CHECKED) return;
+      }
+    } else {
+      // Можно поставить число или открыть скобку
+      pushNumber(tokens, cost, depth);
+      if (found >= minSolutions || checked >= MAX_CHECKED) return;
+      if (hasParen && depth < MAX_DEPTH) {
+        tokens.push("(");
+        explore(tokens, cost, depth + 1, false);
+        tokens.pop();
+        if (found >= minSolutions || checked >= MAX_CHECKED) return;
+      }
+    }
+  };
+
+  // Старт: выражение начинается с числа или открывающей скобки
+  pushNumber([], 0, 0);
+  if (found >= minSolutions) return found;
+  if (hasParen) {
+    // Начинаем с "("
+    const startWithParen = (tokens, cost, depth) => {
+      if (found >= minSolutions || checked >= MAX_CHECKED) return;
+      tokens.push("(");
+      explore(tokens, cost, depth + 1, false);
+      tokens.pop();
+    };
+    startWithParen([], 0, 0);
+  }
+  return found;
+}
+
+/* ============================================================
+   3. ГЕНЕРАЦИЯ ВРАГА
+   Диапазон целей растёт с количеством кнопок.
+   ============================================================ */
+
+function generateEnemy(buttons) {
+  // Насколько большой диапазон целей — зависит от «мощности» набора кнопок
+  const power = buttons.length;
+  const maxTarget = Math.min(999, 20 + power * 25);
+
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const target = 1 + Math.floor(Math.random() * maxTarget);
+    let bestLimit = null;
+    for (let limit = 1; limit <= 9; limit++) {
+      const cnt = countSolutions(target, buttons, limit, 3);
+      if (cnt >= 3) { bestLimit = limit; break; }
+    }
+    if (bestLimit === null) continue;
+    const wide = countSolutions(target, buttons, bestLimit + 4, 7);
+    if (wide >= 7) {
+      return { target, limit: bestLimit };
+    }
+  }
+  return { target: 1 + Math.floor(Math.random() * 20), limit: 5 };
+}
+
+/* ============================================================
+   4. СОСТОЯНИЕ ИГРЫ + LOCALSTORAGE
+   ============================================================ */
+
+const SAVE_KEY = "calc_rogue_save_v2";
+
+// Улучшения, которые выдаются после победы.
+// Скобки, карандаш и ластик — по умолчанию, в пуле их нет.
+const ALL_UPGRADES = [
+  "4","5","6","7","8","9","0",
+  "*","/","**","sqrt"
+];
+
+const game = {
+  buttons: [1, 2, 3, "+", "-", "(", ")"],
+  expression: [],
+  lives: 3,
+  target: null,
+  pressLimit: null,
+  pressesUsed: 0,
+  awaitingUpgrade: false,
+  upgradeChoices: [],
+  pool: [],
+  drawingEnabled: true,
+  eraserEnabled: true,
+  tool: "pencil",
+
+  reset() {
+    this.buttons = [1, 2, 3, "+", "-", "(", ")"];
+    this.expression = [];
+    this.lives = 3;
+    this.awaitingUpgrade = false;
+    this.upgradeChoices = [];
+    this.pool = ALL_UPGRADES.slice();
+    this.drawingEnabled = true;
+    this.eraserEnabled = true;
+    this.tool = "pencil";
+    clearPaper();
+    this.newEnemy();
+    save();
+  },
+
+  newEnemy() {
+    const { target, limit } = generateEnemy(this.buttons);
+    this.target = target;
+    this.pressLimit = limit;
+    this.expression = [];
+    this.pressesUsed = 0;
+    this.awaitingUpgrade = false;
+    this.upgradeChoices = [];
+    save();
+  },
+
+  availableButtons() {
+    return this.buttons.concat(["=", "backspace", "(", ")"]);
+  },
+
+  press(btn) {
+    if (this.awaitingUpgrade || this.target === null) return;
+
+    if (btn === "backspace") {
+      if (this.expression.length > 0) {
+        this.expression.pop();
+        this.pressesUsed = Math.max(0, this.pressesUsed - 1);
+      }
+      save(); render();
+      return;
+    }
+
+    if (btn === "=") {
+      const v = evaluate(this.expression);
+      if (v !== null && Math.abs(v - this.target) < 1e-9) {
+        this.awaitingUpgrade = true;
+        this.upgradeChoices = pickRandom(this.pool, 3);
+        save(); render();
+        showUpgradeOverlay();
+      } else {
+        this.lives -= 1;
+        if (this.lives <= 0) {
+          save(); render();
+          showDeathOverlay();
+        } else {
+          save(); render();
+        }
+      }
+      return;
+    }
+
+    // Скобки бесплатны
+    if (btn === "(" || btn === ")") {
+      this.expression.push(btn);
+      save(); render();
+      return;
+    }
+
+    if (this.pressesUsed >= this.pressLimit) return;
+    this.expression.push(btn);
+    this.pressesUsed += 1;
+    save(); render();
+  },
+
+  applyUpgrade(upg) {
+    if (upg === "sqrt" || upg === "(" || upg === ")" || upg === "**" || upg === "*" || upg === "/") {
+      if (!this.buttons.includes(upg)) this.buttons.push(upg);
+    } else if (upg === "+" || upg === "-") {
+      if (!this.buttons.includes(upg)) this.buttons.push(upg);
+    } else if (/^\d$/.test(upg)) {
+      const n = parseInt(upg, 10);
+      if (!this.buttons.includes(n)) this.buttons.push(n);
+    }
+    const idx = this.pool.indexOf(upg);
+    if (idx >= 0) this.pool.splice(idx, 1);
+    this.newEnemy();
+    hideUpgradeOverlay();
+    save(); render();
+  }
+};
+
+function pickRandom(arr, n) {
+  const copy = arr.slice();
+  const out = [];
+  while (out.length < n && copy.length > 0) {
+    const i = Math.floor(Math.random() * copy.length);
+    out.push(copy.splice(i, 1)[0]);
+  }
+  return out;
+}
+
+/* --- Сохранение --- */
+function save() {
+  try {
+    const data = {
+      buttons: game.buttons,
+      expression: game.expression,
+      lives: game.lives,
+      target: game.target,
+      pressLimit: game.pressLimit,
+      pressesUsed: game.pressesUsed,
+      awaitingUpgrade: game.awaitingUpgrade,
+      upgradeChoices: game.upgradeChoices,
+      pool: game.pool,
+      drawingEnabled: game.drawingEnabled,
+      eraserEnabled: game.eraserEnabled,
+      tool: game.tool
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (e) { /* ignore */ }
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== "object") return false;
+    if (!Array.isArray(d.buttons) || d.buttons.length === 0) return false;
+    if (typeof d.lives !== "number") return false;
+    // Валидация: если target некорректен, начинаем заново
+    if (d.target !== null && (typeof d.target !== "number" || !isFinite(d.target))) return false;
+
+    game.buttons = d.buttons;
+    game.expression = Array.isArray(d.expression) ? d.expression : [];
+    game.lives = d.lives;
+    game.target = d.target;
+    game.pressLimit = d.pressLimit;
+    game.pressesUsed = d.pressesUsed || 0;
+    game.awaitingUpgrade = !!d.awaitingUpgrade;
+    game.upgradeChoices = Array.isArray(d.upgradeChoices) ? d.upgradeChoices : [];
+    game.pool = Array.isArray(d.pool) ? d.pool : ALL_UPGRADES.slice();
+    game.drawingEnabled = d.drawingEnabled !== false;
+    game.eraserEnabled = d.eraserEnabled !== false;
+    game.tool = d.tool === "eraser" ? "eraser" : "pencil";
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+}
+
+/* ============================================================
+   5. UI
+   ============================================================ */
+
+function labelFor(btn) {
+  if (btn === "**") return "^";
+  if (btn === "sqrt") return "√";
+  if (btn === "backspace") return "⌫";
+  if (btn === "=") return "=";
+  return String(btn);
+}
+
+function buildKeys() {
+  const keysEl = document.getElementById("keys");
+  keysEl.innerHTML = "";
+  // Порядок: сначала числа и операции, скобки, потом = и ⌫
+  const nums = game.buttons.filter(b => typeof b === "number");
+  const ops = game.buttons.filter(b => typeof b === "string" && b !== "(" && b !== ")");
+  const all = nums.concat(ops, ["(", ")"], ["=", "backspace"]);
+  for (const btn of all) {
+    const el = document.createElement("button");
+    el.className = "key";
+    if (btn === "=") el.classList.add("equals");
+    if (btn === "backspace") el.classList.add("backspace");
+    if (btn === "(" || btn === ")") el.classList.add("paren");
+    el.textContent = labelFor(btn);
+    el.dataset.btn = String(btn);
+    el.addEventListener("click", () => game.press(btn));
+    keysEl.appendChild(el);
+  }
+}
+
+function render() {
+  document.getElementById("target").textContent = game.target ?? "—";
+  document.getElementById("presses").textContent =
+    `${game.pressesUsed} / ${game.pressLimit ?? 0}`;
+  document.getElementById("lives").textContent = "♥".repeat(Math.max(0, game.lives));
+
+  const exprEl = document.getElementById("expr");
+  const exprStr = game.expression.map(labelFor).join(" ");
+  exprEl.textContent = exprStr || "—";
+  document.getElementById("target-line").textContent =
+    game.target !== null ? `Цель: ${game.target}` : "Цель: —";
+
+  const keysEl = document.getElementById("keys");
+  const currentBtns = game.buttons.filter(b => typeof b === "number")
+    .concat(game.buttons.filter(b => typeof b === "string" && b !== "(" && b !== ")"))
+    .concat(["(", ")", "=", "backspace"]);
+  const domBtns = Array.from(keysEl.children).map(c => c.dataset.btn);
+  const needRebuild = currentBtns.length !== domBtns.length ||
+    currentBtns.some((b, i) => String(b) !== domBtns[i]);
+  if (needRebuild) buildKeys();
+
+  for (const el of keysEl.children) {
+    const btn = el.dataset.btn;
+    let enabled = true;
+    if (btn === "=" || btn === "backspace" || btn === "(" || btn === ")") enabled = true;
+    else if (game.pressesUsed >= game.pressLimit) enabled = false;
+    if (game.awaitingUpgrade) enabled = false;
+    el.classList.toggle("disabled", !enabled);
+  }
+
+  const pencilBtn = document.getElementById("pencil-btn");
+  const eraserBtn = document.getElementById("eraser-btn");
+  pencilBtn.classList.toggle("active", game.tool === "pencil");
+  eraserBtn.classList.toggle("active", game.tool === "eraser");
+
+  const paperEl = document.getElementById("paper");
+  paperEl.classList.toggle("erasing", game.tool === "eraser");
+}
+
+/* ============================================================
+   6. ЛИСТИК
+   ============================================================ */
+
+const paperCanvas = document.getElementById("paper");
+const paperCtx = paperCanvas.getContext("2d");
+let drawing = false;
+let lastPt = null;
+
+function resizePaper() {
+  const rect = paperCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const old = document.createElement("canvas");
+  old.width = paperCanvas.width;
+  old.height = paperCanvas.height;
+  if (old.width > 0 && old.height > 0) {
+    old.getContext("2d").drawImage(paperCanvas, 0, 0);
+  }
+  paperCanvas.width = Math.floor(rect.width * dpr);
+  paperCanvas.height = Math.floor(rect.height * dpr);
+  paperCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paperCtx.fillStyle = "#f5f0e1";
+  paperCtx.fillRect(0, 0, rect.width, rect.height);
+  if (old.width > 0 && old.height > 0) {
+    paperCtx.drawImage(old, 0, 0, rect.width, rect.height);
+  }
+}
+
+function clearPaper() {
+  const rect = paperCanvas.getBoundingClientRect();
+  if (paperCanvas.width === 0 || paperCanvas.height === 0) return;
+  paperCtx.fillStyle = "#f5f0e1";
+  paperCtx.fillRect(0, 0, rect.width, rect.height);
+}
+
+function getLocalPos(e) {
+  const rect = paperCanvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+function startDraw(e) {
+  if (game.tool === "eraser" && !game.eraserEnabled) return;
+  e.preventDefault();
+  drawing = true;
+  lastPt = getLocalPos(e);
+}
+
+function moveDraw(e) {
+  if (!drawing) return;
+  e.preventDefault();
+  const pt = getLocalPos(e);
+  if (lastPt) {
+    paperCtx.strokeStyle = game.tool === "eraser" ? "#f5f0e1" : "#282828";
+    paperCtx.lineWidth = game.tool === "eraser" ? 14 : 2;
+    paperCtx.lineCap = "round";
+    paperCtx.beginPath();
+    paperCtx.moveTo(lastPt.x, lastPt.y);
+    paperCtx.lineTo(pt.x, pt.y);
+    paperCtx.stroke();
+  }
+  lastPt = pt;
+}
+
+function endDraw() { drawing = false; lastPt = null; }
+
+paperCanvas.addEventListener("mousedown", startDraw);
+paperCanvas.addEventListener("mousemove", moveDraw);
+window.addEventListener("mouseup", endDraw);
+paperCanvas.addEventListener("touchstart", startDraw, { passive: false });
+paperCanvas.addEventListener("touchmove", moveDraw, { passive: false });
+window.addEventListener("touchend", endDraw);
+
+/* ============================================================
+   7. ОВЕРЛЕИ
+   ============================================================ */
+
+const overlay = document.getElementById("overlay");
+const upgradesEl = document.getElementById("upgrades");
+const deathOverlay = document.getElementById("death-overlay");
+const loadingEl = document.getElementById("loading");
+
+function showUpgradeOverlay() {
+  upgradesEl.innerHTML = "";
+  for (const upg of game.upgradeChoices) {
+    const card = document.createElement("div");
+    card.className = "upgrade-card";
+    let label = upg;
+    if (upg === "sqrt") label = "√";
+    if (upg === "**") label = "^";
+    card.textContent = label;
+    card.addEventListener("click", () => game.applyUpgrade(upg));
+    upgradesEl.appendChild(card);
+  }
+  overlay.classList.add("show");
+}
+
+function hideUpgradeOverlay() { overlay.classList.remove("show"); }
+function showDeathOverlay() { deathOverlay.classList.add("show"); }
+
+document.getElementById("restart-btn").addEventListener("click", () => {
+  deathOverlay.classList.remove("show");
+  hideUpgradeOverlay();
+  clearSave();
+  game.reset();
+  render();
+});
+
+/* ============================================================
+   8. КЛАВИАТУРА
+   ============================================================ */
+
+window.addEventListener("keydown", (e) => {
+  if (game.awaitingUpgrade) return;
+  const map = {
+    "1": 1, "2": 2, "3": 3, "4": 4, "5": 5,
+    "6": 6, "7": 7, "8": 8, "9": 9, "0": 0,
+    "+": "+", "-": "-", "*": "*", "/": "/",
+    "(": "(", ")": ")",
+    "Enter": "=", "=": "=",
+    "Backspace": "backspace"
+  };
+  const btn = map[e.key];
+  if (btn === undefined) return;
+  if (!game.availableButtons().includes(btn)) return;
+  e.preventDefault();
+  game.press(btn);
+});
+
+document.getElementById("pencil-btn").addEventListener("click", () => {
+  game.tool = "pencil"; save(); render();
+});
+document.getElementById("eraser-btn").addEventListener("click", () => {
+  if (!game.eraserEnabled) return;
+  game.tool = "eraser"; save(); render();
+});
+
+window.addEventListener("resize", () => {
+  resizePaper();
+  render();
+});
+
+/* ============================================================
+   9. СТАРТ
+   ============================================================ */
+
+function init() {
+  resizePaper();
+  const loaded = load();
+  if (!loaded || game.target === null) {
+    // Первый запуск или повреждённое сохранение
+    game.reset();
+  } else if (game.awaitingUpgrade && game.upgradeChoices.length > 0) {
+    showUpgradeOverlay();
+  }
+  render();
+}
+
+requestAnimationFrame(init);
+</script>
+</body>
+</html>
