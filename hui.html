@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карты-Короли — демо-стол</title>
+<style>
+  :root{
+    --bg:#14110f; --table:#1f3a2e; --table-edge:#2c5241;
+    --panel:#221c18; --panel-2:#2b231d; --line:#4a3b2f;
+    --text:#f0e6d8; --muted:#b8a48e; --accent:#e0a43a; --accent-2:#c8553d;
+    --card:#f4ead8; --card-text:#2a1f16; --shadow:0 6px 18px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:radial-gradient(circle at 50% 40%, #1b1714, #0d0b09 70%);
+    color:var(--text); font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden;
+  }
+  #app{display:grid; grid-template-columns: 90px 1fr 220px; height:100vh; gap:0;}
+
+  /* левый счётчик */
+  #counter{
+    background:var(--panel); border-right:1px solid var(--line);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+    padding:12px; user-select:none;
+  }
+  #counter .label{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); text-align:center}
+  #counter .val{font-size:44px; font-weight:800; color:var(--accent); line-height:1}
+  .btn{
+    background:var(--panel-2); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:8px 12px; cursor:pointer; font-size:15px; font-weight:700;
+    transition:.15s; width:100%;
+  }
+  .btn:hover{background:#3a2f26; border-color:var(--accent)}
+  .btn:active{transform:scale(.96)}
+  .btn.plus{color:#8fd694} .btn.minus{color:#e08a7a}
+
+  /* центр — стол */
+  #stage{position:relative; overflow:hidden; padding:10px;}
+  #table{
+    position:absolute; inset:0; margin:auto;
+    width:min(92vh, 92vw); height:min(92vh, 92vw);
+    max-width:900px; max-height:900px;
+    border-radius:50%;
+    background:radial-gradient(circle at 50% 45%, var(--table), #16281f 75%);
+    border:14px solid var(--table-edge);
+    box-shadow: inset 0 0 60px rgba(0,0,0,.6), var(--shadow);
+  }
+  /* зоны игроков вокруг стола */
+  .seat{
+    position:absolute; width:230px; min-height:120px;
+    background:rgba(0,0,0,.28); border:1px dashed rgba(224,164,58,.35);
+    border-radius:14px; padding:8px; display:flex; flex-direction:column; gap:6px;
+    transition:.2s;
+  }
+  .seat.top{top:2%; left:50%; transform:translateX(-50%)}
+  .seat.right{right:2%; top:50%; transform:translateY(-50%)}
+  .seat.bottom{bottom:2%; left:50%; transform:translateX(-50%)}
+  .seat.left{left:2%; top:50%; transform:translateY(-50%)}
+  .seat .name{font-size:12px; font-weight:700; color:var(--accent); display:flex; justify-content:space-between; align-items:center}
+  .seat .name button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px}
+  .seat .name button:hover{color:var(--accent-2)}
+  .zones{display:flex; gap:6px}
+  .zone{
+    flex:1; min-height:70px; border-radius:10px; padding:4px;
+    background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07);
+    display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; overflow:auto;
+  }
+  .zone .ztitle{font-size:9px; color:var(--muted); width:100%; text-transform:uppercase; letter-spacing:.08em}
+
+  /* кнопка добавить игрока */
+  .add-seat{
+    position:absolute; width:54px; height:54px; border-radius:50%;
+    background:var(--panel-2); border:2px dashed var(--accent); color:var(--accent);
+    font-size:28px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:.2s;
+  }
+  .add-seat:hover{background:var(--accent); color:#1a120c; transform:scale(1.08)}
+  .add-seat.top{top:50%; left:50%; transform:translate(-50%,-50%)}
+
+  /* центр стола: кости торгов и колоды */
+  #center{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:62%; height:62%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    pointer-events:none;
+  }
+  #center > *{pointer-events:auto}
+  .label{font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); text-align:center}
+  #trade-dice{
+    display:flex; flex-wrap:wrap; gap:8px; justify-content:center; min-height:44px;
+    padding:8px; border-radius:12px; background:rgba(0,0,0,.2); min-width:180px;
+  }
+  #decks{display:flex; gap:26px; align-items:flex-start}
+  .deck-wrap{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .deck{
+    width:66px; height:92px; border-radius:8px; cursor:pointer;
+    background:linear-gradient(135deg,#3a2a1c,#5a3f28);
+    border:2px solid var(--accent); box-shadow:var(--shadow);
+    display:flex; align-items:center; justify-content:center; color:var(--accent);
+    font-size:11px; font-weight:700; text-align:center; padding:4px;
+    transition:.15s; position:relative;
+  }
+  .deck:hover{transform:translateY(-4px) rotate(-2deg)}
+  .deck .count{position:absolute; bottom:-8px; right:-8px; background:var(--accent); color:#1a120c;
+    border-radius:50%; width:22px; height:22px; font-size:11px; display:flex; align-items:center; justify-content:center}
+  .revealed{display:flex; gap:6px; flex-wrap:wrap; justify-content:center; max-width:420px}
+
+  /* карты */
+  .card{
+    width:66px; height:92px; border-radius:7px; background:var(--card); color:var(--card-text);
+    border:1px solid #b9a98f; box-shadow:0 3px 8px rgba(0,0,0,.4);
+    padding:4px 5px; font-size:8.5px; line-height:1.15; overflow:hidden;
+    cursor:grab; user-select:none; position:relative; flex:0 0 auto;
+    transition:.12s;
+  }
+  .card:hover{transform:translateY(-3px) scale(1.04); z-index:5}
+  .card .cost{
+    position:absolute; top:2px; right:3px; font-size:8px; font-weight:800;
+    background:#2a1f16; color:var(--card); border-radius:4px; padding:0 3px;
+  }
+  .card .ctext{font-size:7.6px; margin-top:2px; word-break:break-word}
+  .card.dragging{opacity:.4}
+
+  /* кости */
+  .die{
+    width:34px; height:34px; border-radius:7px; background:#f7f1e4; color:#1f1812;
+    display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:800;
+    box-shadow:0 2px 6px rgba(0,0,0,.5); cursor:grab; user-select:none; flex:0 0 auto;
+    transition:.12s; border:1px solid #cbbfa8;
+  }
+  .die:hover{transform:translateY(-2px)}
+  .die.selected{outline:3px solid var(--accent); transform:translateY(-3px)}
+  .die.dragging{opacity:.4}
+  .die.rolling{animation:roll .45s ease}
+  @keyframes roll{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(1.15)}100%{transform:rotate(360deg) scale(1)}}
+
+  /* правая панель */
+  #side{
+    background:var(--panel); border-left:1px solid var(--line);
+    padding:14px; display:flex; flex-direction:column; gap:10px;
+  }
+  #side h3{margin:0 0 4px; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted)}
+  #side .phase-btn{padding:12px; font-size:14px; font-weight:800; border-radius:12px}
+  #side .phase-btn.trade{border-color:#8fd694; color:#8fd694}
+  #side .phase-btn.trade.active{background:#2e4a36; color:#d6ffe0}
+  #side .phase-btn.battle{border-color:var(--accent-2); color:#e08a7a}
+  #side .phase-btn.battle.active{background:#4a2a24; color:#ffd6cc}
+  #phase-indicator{margin-top:auto; font-size:12px; color:var(--muted); text-align:center; padding:8px; border-top:1px solid var(--line)}
+
+  /* зона игрока: кнопки броска */
+  .roll-bar{display:flex; gap:4px; margin-top:2px}
+  .roll-bar .btn{padding:4px 6px; font-size:10px; border-radius:6px}
+  .battle-dice{display:flex; flex-wrap:wrap; gap:5px; min-height:36px; padding:4px; border-radius:8px; background:rgba(255,255,255,.04)}
+
+  .hint{font-size:10px; color:var(--muted); text-align:center; line-height:1.3}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-thumb{background:#4a3b2f;border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- СЧЁТЧИК -->
+  <div id="counter">
+    <div class="label">Счётчик</div>
+    <div class="val" id="counter-val">1</div>
+    <button class="btn plus" id="counter-plus">+</button>
+    <button class="btn minus" id="counter-minus">−</button>
+  </div>
+
+  <!-- СТОЛ -->
+  <div id="stage">
+    <div id="table"></div>
+    <div id="center">
+      <div class="label">Кости фазы торгов</div>
+      <div id="trade-dice"></div>
+      <div id="decks">
+        <div class="deck-wrap">
+          <div class="deck" id="deck-kings" title="Колода королей">КОРОЛИ<span class="count" id="deck-kings-count">0</span></div>
+        </div>
+        <div class="deck-wrap">
+          <div class="deck" id="deck-playing" title="Колода играющих карт">ИГРАЮЩИЕ<span class="count" id="deck-playing-count">0</span></div>
+        </div>
+      </div>
+      <div class="revealed" id="revealed-kings"></div>
+      <div class="revealed" id="revealed-playing"></div>
+      <div class="hint">Клик по колоде — открыть верхнюю карту. Карты и кости можно перетаскивать.</div>
+    </div>
+    <button class="add-seat" id="add-seat" title="Добавить игрока">+</button>
+  </div>
+
+  <!-- ПРАВАЯ ПАНЕЛЬ -->
+  <div id="side">
+    <h3>Фазы</h3>
+    <button class="btn phase-btn trade" id="btn-trade">Фаза торгов</button>
+    <button class="btn phase-btn battle" id="btn-battle">Фаза боёв</button>
+    <div id="phase-indicator">Фаза не выбрана</div>
+  </div>
+</div>
+
+<script>
+/* ================= ДАННЫЕ КАРТ ================= */
+const KING_CARDS = [
+  "(3) каждая 1 в комбинации даёт +1 к атаке",
+  "(1) каждая 2 в комбинации даёт +2 к атаке",
+  "(2) каждая 3 в комбинации даёт +3 к атаке",
+  "(4) каждая 1 в комбинации даёт +1 к защите",
+  "(5) каждая 2 в комбинации даёт +2 к защите",
+  "(6) каждая 3 в комбинации даёт +3 к защите",
+  "(2,2) каждая четная кость в комбинации даёт +3 к атаке",
+  "(1,1) каждая нечетная кость в комбинации даёт +3 к атаке",
+  "(6,3,5) в формуле атаки учитывается не ваша комбинация, а сумма всех не вошедших в неё костей",
+  "(4) вы наносите дополнительно 3 урона",
+  "(4,6) вы наносите дополнительно 5 урона",
+  "(1) вы всегда блокируете 3 урона",
+  "(1,5) вы всегда блокируете 5 урона",
+  "(3) Эта карта не занимает слот королей. Вы наносите дополнительно 3 урона, в конце фазы атаки бросьте к6, если выпало 4-6 – передаёте её тому, кого атакуете.",
+  "(6,6) добавьте +1 к каждой цифре на ваших играющих картах и королях",
+  "(2,5) вы можете бросать 2 кости в защиту",
+  "(3,1) Если ваша комбинация содержит пару – нанесите 3 урона",
+  "(4,1) Если ваша комбинация содержит пару – заблокируйте 3 урона",
+  "(5,1) Если ваша комбинация содержит сет – нанесите 5 урона",
+  "(1,4) Если ваша комбинация содержит сет – заблокируйте 5 урона",
+  "(3,4) Если ваша комбинация содержит карэ – нанесите 8 урона",
+  "(4,5) Если ваша комбинация содержит карэ – заблокируйте 8 урона",
+  "(6,4,2) Копирует способность короля справа",
+  "(1,3,2) Копирует способность короля слева",
+  "(3,4,5) Ваши играющие карты играются дважды",
+  "(3,2,5) Вы блокируете весь входящий урон, если собираете покер",
+  "(6) Если вы собираете покер – положите жетон на эту карту. Наносите на 6 урона больше за каждый жетон на ней",
+  "(6,2,3) Вы блокируете весь входящий урон, если собираете стрит",
+  "(3,2) Каждый раз получая двойку в комбинации положите жетон на этого короля – нанесите 1 урона больше за каждый жетон на нём",
+  "(2,5) Каждый раз получая сет в комбинации положите жетон на этого короля – нанесите 2 урона больше за каждый жетон на нём",
+  "(3,3) Если вы собираете комбинацию «две пары», то ваш базовый урон удваивается",
+  "(4,5) Если вы собираете комбинацию «пара», то ваш базовый урон удваивается",
+  "(6,6,6) Отнимите у соперников 1 кубик от общего числа кубов в атаке. Вы больше не можете перебрасывать кости",
+  "(1,1,1) Получите дополнительный 1 кубик в общее число кубов в атаке. Теперь соперники могут перебрасывать ваши кости вместо своих",
+  "(4,5,2) Противники не могут держать кубики в запасе для торгов",
+  "(3,5) Вы можете дополнительно перебросить 1 свою кость",
+  "(5,5) Вы можете дополнительно перебросить 2 своих кости",
+  "(1,1) Вы можете перебросить 2 кости соперника",
+  "(4,2) Вы можете перебросить 1 кость у соперника",
+  "(3,5) Вы можете поменять кость одного соперника на другую у него из запаса местами",
+  "(2,5) Удваивает вашу атаку, если у вас нет королей кроме этого",
+  "(3) Вы не тратите свои очки из запаса на одно обновление магазина королей",
+  "(5) Вы не тратите свои очки из запаса на одно обновление магазина играющих карт",
+  "(4) Положите на этого короля 3 жетона. Вы наносите дополнительно 5 урона, и сбрасываете жетон с этой карты",
+  "(1) Положите на этого короля 5 жетонов. Вы наносите дополнительно 5 урона, и сбрасываете жетон с этой карты",
+  "(6) Положите на этого короля 5 жетонов. Вы блокируете 5 урона, и сбрасываете жетон с этой карты",
+  "(3) Положите на этого короля 3 жетона. Вы блокируете 5 урона, и сбрасываете жетон с этой карты",
+  "(6,6,6) Положите на эту карту жетон. В начале каждой фазы боя нанесите всем игрокам столько урона, сколько на ней жетонов. В начале фазы торгов положите новый жетон",
+  "(3,5) Бросьте к6. 4-6 – украдите играющую карту из магазина",
+  "(2,5) Если вы собираете комбинацию «стрит» - положите на эту карту жетон, и нанесите 3 урона за каждый жетон на этой карте",
+  "(6,5) Чтобы собрать стрит вам нужно собирать на одну кость меньше",
+  "(1) Если вы собираете комбинацию «Старшая кость» - вы наносите урон равный старшей кости помноженный на 3",
+  "(3,4) В комбинации «две пары» наименьшая не делится пополам при подсчёте базового урона",
+  "(3,2) Каждая нечетная кость в ваших парах дополнительно наносит 3 урона",
+  "(4,5) Каждая четная кость в ваших парах дополнительно наносит 3 урона",
+  "(5,2) Каждая нечетная кость в ваших парах дополнительно защищает 3 урона",
+  "(4,6) Каждая четная кость в ваших парах дополнительно защищает 3 урона",
+  "(4,5) Получите +7 к защите если собираете нечетный сет",
+  "(3,5) Получите +7 к защите если собираете четный сет",
+  "(1,5) В конце своей атаки запиши комбинацию которой атаковал. Если в следующей фазе атаки ты снова соберёшь эту комбинацию – удвой свой урон и сотри запись.",
+  "(2,5) Украдите в начале фазы торгов случайного короля из магазина, если у вас 3 или меньше королей и есть место для новых",
+  "(3,4) Собирая «фулл-хаус» не делите сет при подсчёте урона",
+  "(5,2) Собирая «Фул-хаус» получите защиту равную отдельной формуле атаки сета в нём",
+  "(6,3) Собирая «фул-хаус» положите жетон на этого короля. Когда он накопит 3 жетона – утройте свой урон, затем сбросьте все жетоны",
+  "(6,1) Собирая «карэ» положите жетон на этого короля. Когда он накопит 3 жетона – утройте свой урон, затем сбросьте все жетоны",
+  "(2) Получи двойку в свой запас в начале фазы торгов",
+  "(3,2) Игнорируй защиту соперника, если выпала «пара»",
+  "(3,5) Игнорируй защиту соперника, если выпал «сет»",
+  "(4,3) Игнорируй защиту соперника, если выпало «две пары»",
+  "(4,4) Игнорируй защиту соперника, и получи столько же защиты, если выпал «стрит»",
+  "(3,3) Игнорируй защиту соперника, и получи столько же защиты, если выпал «фул-хаус»",
+  "(5,5) Игнорируй защиту соперника, и получи столько же защиты, если выпало «карэ»",
+  "(2,5) Переверни значение любой нечетной кости",
+  "(1,4) Переверни значение любой четной кости",
+  "(1) В начале каждой фазы боёв клади на эту карту жетон. Когда она накопит 5 жетонов, удваивай свой базовый урон",
+  "(1) Удвой свой базовый урон, если у вас с соперником одинаковая комбинация, но его комбинация старше",
+  "(4,6) Удвой свой базовый урон, если у соперника комбинация лучше твоей",
+  "(5) Клади единицу себе в запас каждый раз, когда в твоей комбинации есть две пары",
+  "(3) Клади шестерку себе в запас каждый раз, когда в твоей комбинации есть две пары",
+  "(3,5) Ты можешь поменять одну свою кость в фазе атаки на одну кость из запаса, не меняя их значений вместо переброса",
+  "(1) В начале каждой фазы боёв клади на эту карту жетон. Когда она накопит 5 жетонов, твоя базовая атака является также твоей базовой защитой",
+  "(3) Уничтожает короля слева от себя и получает жетон. Наноси дополнительно 3 урона за каждый накопленный таким образом жетон",
+  "(2) Уничтожает короля справа от себя и получает жетон. Защищай дополнительно 3 урона за каждый накопленный таким образом жетон",
+  "(3,3) Удвой свой урон, если ты единственный имеешь комбинацию «фул-хаус» или старше",
+  "(6) Если у тебя 10 здоровья или меньше – удваивай свой базовый урон",
+  "(1) Если у тебя 10 здоровья или меньше – получай защиту, равную половине твоей атаки в каждом бою",
+  "(4) Если у вас четное здоровье – наноси на 5 урона больше",
+  "(5) Если у вас нечетное здоровье – защищай 4 урона",
+  "(1,1) Положи на этого короля жетон, когда тебя должны убить, вместо смерти, сбрось жетон с этого короля",
+  "(1,1,1) На тебя не распространяются действия играющих карт других игроков",
+  "(3,4) Поменяй любую свою играющую карту на верхнюю карту из сброса в фазе торгов. Ты не можешь игнорировать этот эффект",
+  "(2) Собирая любую комбинацию только из двоек удвойте свой базовый урон",
+  "(1) Собирая любую комбинацию только из единиц удвойте свой базовый урон",
+  "(3) Собирая любую комбинацию только из троек удвойте свой базовый урон",
+  "(4) Собирая любую комбинацию только из четверок удвойте свой базовый урон",
+  "(5) Собирая любую комбинацию только из пятерок удвойте свой базовый урон",
+  "(6) Собирая любую комбинацию только из шестерок удвойте свой базовый урон",
+  "(3,3,3) Копирует способность любого короля противника при подсчёте урона",
+  "(1,6) Копирует способность вашего короля, у которого в стоимости две или больше одинаковых цифр",
+  "(2,2) Поменяйтесь всеми костями с любым игроком, если сделали это, нанесите себе 5 урона",
+  "(5,5) Удвойте свой базовый урон, если у вас меньше всего играющих карт на руке",
+  "(6) Бросьте к6. 5-6 – нанесите урон также игроку от которого защищаетесь",
+  "(3,3) Если вы, и любой игрок имеете одинаковую комбинацию, можете поменять две кости вас и этого игрока внутри комбинаций, чтобы улучшить свою",
+  "(6,6) Откажись от защиты в этом раунде и удвой базовую атаку",
+  "(1,1,1) Если эта карта становится единственным королём, возьми три верхние карты королей из колоды и положи их на стол перед собой, а также положи на них особый жетон. Они при учёте королей не учитываются, затем уничтожь этого короля",
+  "(3) Каждый ход меняет направление атаки на противоположную",
+  "(6,6,6) Уничтожь других своих королей и положи на эту карту жетон за каждого уничтоженного короля. Наноси на 2 урона больше за каждый жетон",
+  "(3,3,3) Вы больше не имеете базовых перебросов. Вместо этого вы можете сделать 7 перебросов по одному кубику",
+  "(3,3,3) Вы можете один раз за торги купить 2 карты за запасные кости соперников",
+  "(3,6) Удвойте свой базовый урон, если перебрасывали свои кости более 1 раза",
+  "(3,1) Ваша атака также защищает вас на то же значение, если вы перебрасывали свои кости более 1 раза",
+  "(2,5) Нанесите дополнительно 4 урона, если в вашей комбинации меньше 4 костей",
+  "(1,4) Защитите дополнительно 4 урона, если в вашей комбинации меньше 4 костей",
+  "(3) В конце каждого боя брось к6, если выпадает 6 – получи в запас 3 единицы, шестерки, или тройки по своему выбору",
+  "(3,3,3) Делает ваши кости особенными – переверни значение всех четных костей",
+  "(3,3,3) Делает ваши кости особенными – переверни значение всех нечетных костей",
+  "(2,5) Каждая 2 и 5 вне комбинации также учитывается в формуле базового урона",
+  "(3,6) Каждая 3 и 6 вне комбинации учитываются в защите как при формуле базовой атаки",
+  "(1,4) Каждая 1 и 4 вне комбинации заменяются на самые низкие кости при подсчёте урона в формуле",
+  "(4,4) Все нечетные кости вне комбинации идут в защиту",
+  "(2,5,6) Все четные кости вне комбинации отправляются к вам в запас",
+  "(3,6) Увеличивает значение цифр на карте слева на 3",
+  "(3,1) Увеличивает значение цифр на карте справа на 3",
+  "(5,4) В конце боя бросьте к6. 6 – положите жетон на вашего короля справа, он больше не учитывается при подсчёте королей",
+  "(6) Вы наносите дополнительно 5 урона. В конце боя бросьте к6. 5-6 – уничтожает другого вашего случайного короля",
+  "(5,6) Клади жетон на этого короля, когда получаешь 5 урона или больше за один бой. Ты можешь потратить один жетон чтобы проатаковать на 5 урона больше",
+  "(4,6) Нанеси себе 2 урона. Если сделал это – брось к6 к себе в запас",
+  "(3,6) Нанеси себе 2 урона. Если сделал это – заставь игрока отдать тебе играющую карту. В это нельзя вмешаться.",
+  "(2,6) Нанеси себе 2 урона. Если сделал это – отбери кубик из запаса игрока в свой запас",
+  "(4,2) Добавьте себе в защиту старшую кость вне комбинации",
+  "(6,5) Добавьте себе в атаку младшую кость вне комбинации",
+  "(5) Получите к6 в запас, если ваша комбинация в бою содержит «карэ» или «стрит»",
+  "(6) Нанесите на 3 урона больше, если не использовали перебросов",
+  "(6,5) Если вы не использовали перебросов, и ваша комбинация содержит «стрит» - удвойте свой базовый урон",
+  "(1,4) Если вы не использовали перебросов, и ваша комбинация содержит «карэ» - игнорируйте полученный урон",
+  "(6,3) Наноси на 3 урона больше за каждый свой «особый» кубик",
+  "(6,3) Позволяет формировать стриты с пропуском одного достоинства (1,2,3,4,6)"
+];
+
+const PLAYING_CARDS = [
+  "(1,1,1) Вы полностью восстанавливаете здоровье",
+  "(6,6,6) Вы крадёте 15 здоровья у выбранного игрока. Если это должно его убить, он остаётся с 1 хп, а вы крадёте столько, сколько получится",
+  "(5) Вы можете сделать переброс ещё одной своей кости",
+  "(4) Вы можете сделать переброс ещё одной своей кости",
+  "(3) Вы можете сделать переброс ещё одной своей кости",
+  "(1) Вы можете сделать переброс одной любой кости",
+  "(2) Вы можете сделать переброс одной любой кости",
+  "(6) Вы можете сделать переброс одной любой кости",
+  "(3) Бросьте кость на защиту",
+  "(4) Бросьте кость на защиту",
+  "(5) Бросьте кость на защиту",
+  "(1) Бросьте 2 кости на защиту",
+  "(2) Бросьте 2 кости на защиту",
+  "(5) Бросьте 2 кости на защиту",
+  "(3) Ваша атака защищает вас на такое же значение в этом ходу",
+  "(5) Ваша атака защищает вас на такое же значение в этом ходу",
+  "(2) Ваша атака защищает вас на такое же значение в этом ходу",
+  "(3) Бросьте кость и нанесите урон на выпавшее значение",
+  "(4) Бросьте кость и нанесите урон на выпавшее значение",
+  "(5) Бросьте кость и нанесите урон на выпавшее значение",
+  "(1,6) Отбери короля у соперника и поставь к себе, если у тебя есть для этого место",
+  "(3,4) Уничтожь короля у соперника и отправь его назад в колоду",
+  "(1,3) Выбери своего короля и положи на него жетон – он не учитывается при подсчёте королей",
+  "(2,3) Выбери своего короля и положи на него жетон – он не учитывается при подсчёте королей",
+  "(6,3) Выбери своего короля и положи на него жетон – он не учитывается при подсчёте королей",
+  "(5) Укради кубик из запаса противника",
+  "(3) Укради кубик из запаса противника",
+  "(1) Укради кубик из запаса противника",
+  "(4) Переверни любую кость",
+  "(5) Переверни любую кость",
+  "(3) Переверни любую кость",
+  "(6) Восстанови себе 10 здоровья",
+  "(1) Восстанови себе 10 здоровья",
+  "(2) Восстанови себе 10 здоровья",
+  "(2,2) Вы не получаете урона в этом раунде",
+  "(3) Отмените играющую карту игрока",
+  "(4) Отмените играющую карту игрока",
+  "(5) Отмените играющую карту игрока",
+  "(1) Отмените играющую карту игрока",
+  "(2) Отмените играющую карту игрока",
+  "(6) Отмените играющую карту игрока",
+  "(6) Возьмите себе в запас 1",
+  "(5) Возьмите себе в запас 2",
+  "(4) Возьмите себе в запас 3",
+  "(3) Возьмите себе в запас 4",
+  "(2) Возьмите себе в запас 5",
+  "(1) Возьмите себе в запас 6",
+  "(3,4) Возьми себе в запас любую желаемую кость",
+  "(3) Выбранный соперник не может перебрасывать кости в этом бою",
+  "(4) Выбранный соперник не может перебрасывать кости в этом бою",
+  "(5) Выбранный соперник не может перебрасывать кости в этом бою",
+  "(6) Отрази половину полученного урона обратно в соперника, с округлением вверх",
+  "(1) Отрази половину полученного урона обратно в соперника, с округлением вверх",
+  "(3) Отрази половину полученного урона обратно в соперника, с округлением вверх",
+  "(1) Поменяй одну свою кость на кость соперника, который на тебя нападает",
+  "(2) Поменяй одну свою кость на кость соперника, который на тебя нападает",
+  "(3) Поменяй одну свою кость на кость соперника, который на тебя нападает",
+  "(1,5) Перенаправь атаку того, кто на тебя нападает на того, на кого нападаешь ты",
+  "(3) Перебрось кости в своём запасе",
+  "(4) Перебрось кости в своём запасе",
+  "(2) Перебрось кости в своём запасе",
+  "(5) Перебрось от 1 до 3 костей в своем запасе",
+  "(2) Перебрось от 1 до 3 костей в своем запасе",
+  "(4) Перебрось от 1 до 3 костей в своем запасе",
+  "(6) Не учитывай одну 3, 4, или 5 при покупке следующего короля",
+  "(3) Сбрось жетон с любого короля",
+  "(4) Сбрось жетон с любого короля",
+  "(2) Сбрось жетон с любого короля",
+  "(1,1) Сбрось все жетоны с любого короля",
+  "(6) Положи жетон на какого-либо короля, который может иметь жетоны",
+  "(5) Положи жетон на какого-либо короля, который может иметь жетоны",
+  "(3) Положи жетон на какого-либо короля, который может иметь жетоны",
+  "(2) Верните вашего джокера в колоду и получите в запас те кости, которые он стоил",
+  "(4) Верните вашего джокера в колоду и получите в запас те кости, которые он стоил",
+  "(5) Верните вашего джокера в колоду и получите в запас те кости, которые он стоил",
+  "(4) Заставьте игрока отдать вам свою играющую карту с руки. В это действие нельзя вмешаться, только отменить",
+  "(2) Заставьте игрока отдать вам свою играющую карту с руки. В это действие нельзя вмешаться, только отменить",
+  "(3) Заставьте игрока отдать вам свою играющую карту с руки. В это действие нельзя вмешаться, только отменить",
+  "(1) Заставьте игрока сбросить играющую карту с руки. В это действие нельзя вмешаться, только отменить",
+  "(3) Заставьте игрока сбросить играющую карту с руки. В это действие нельзя вмешаться, только отменить",
+  "(5) Заставьте игрока сбросить играющую карту с руки. В это действие нельзя вмешаться, только отменить",
+  "(2) Посмотрите руку любого игрока и заберите у него играющую карту. В это действие нельзя вмешаться, только отменить",
+  "(4) Посмотрите руку любого игрока и заберите у него играющую карту. В это действие нельзя вмешаться, только отменить",
+  "(3) Посмотрите руку любого игрока и заберите у него играющую карту. В это действие нельзя вмешаться, только отменить",
+  "(3) Поменяйте направление атаки на противоположную",
+  "(5) Поменяйте направление атаки на противоположную",
+  "(2) Поменяйте направление атаки на противоположную",
+  "(3) Играй в фазу торгов. За шестерку вы можете купить верхнюю карту колоды",
+  "(3,2) Поменяйтесь запасом своих костей с игроком",
+  "(3,4) Поменяйтесь запасом своих костей с игроком",
+  "(1,5) Поменяйтесь запасом своих костей с игроком",
+  "(3) Замешай все раскрытые карты всех магазинов и затасуй обратно в колоду",
+  "(2) Замешай все раскрытые карты всех магазинов и затасуй обратно в колоду",
+  "(1) Замешай все раскрытые карты всех магазинов и затасуй обратно в колоду",
+  "(4) В этом ходу увеличивайте значение цифр на ваших королях на 1",
+  "(5) В этом ходу увеличивайте значение цифр на ваших королях на 1",
+  "(2) В этом ходу увеличивайте значение цифр на ваших королях на 1",
+  "(1) В этом ходу увеличивайте значение цифр на ваших королях на 2",
+  "(3) В этом ходу увеличивайте значение цифр на ваших королях на 2",
+  "(6) В этом ходу увеличивайте значение цифр на ваших королях на 2",
+  "(2) Отмените эффект любого короля в фазе подсчёта урона",
+  "(1) Отмените эффект любого короля в фазе подсчёта урона",
+  "(5) Отмените эффект любого короля в фазе подсчёта урона",
+  "(3) Получи жетон первого игрока",
+  "(6) Нанеси к6 урона",
+  "(5) Нанеси к6 урона",
+  "(2) Нанеси к6 урона",
+  "(6) Нанеси 2к6 урона",
+  "(4) Нанеси 2к6 урона",
+  "(3) Нанеси 2к6 урона",
+  "(6,5) Сделай один свой кубик особым – до конца игры этот кубик крадёт здоровье у противника, если содержится в комбинации",
+  "(3,3) Сделай один свой кубик особым – до конца игры этот кубик крадёт здоровье у противника, если содержится в комбинации",
+  "(5,1) Сделай один свой кубик особым – до конца игры этот кубик крадёт здоровье у противника, если содержится в комбинации",
+  "(1,4) Сделай один свой кубик особым – до конца игры этот кубик даёт тебе защиту, если содержится в комбинации",
+  "(1,5) Сделай один свой кубик особым – до конца игры этот кубик даёт тебе защиту, если содержится в комбинации",
+  "(2,4) Сделай один свой кубик особым – до конца игры этот кубик даёт тебе защиту, если содержится в комбинации",
+  "(3,3) Сделай один свой кубик особым – до конца матча этот кубик даёт тебе в запас свою кость с таким же значением, если содержится в комбинации",
+  "(3,5) Сделай один свой кубик особым – до конца матча этот кубик даёт тебе в запас свою кость с таким же значением, если содержится в комбинации",
+  "(2,5) Сделай один свой кубик особым – до конца матча этот кубик даёт тебе в запас свою кость с таким же значением, если содержится в комбинации",
+  "(1,6) Сделай один свой кубик особым – до конца матча ты дополнительно атакуешь и защищаешься на значение, выпадающее на этой кости, если она содержится в комбинации",
+  "(3,2) Сделай один свой кубик особым. До конца матча выпавшее на нём значение будет учитываться при следующей атаке дважды в формуле. Выпавшее значение должно быть четным, и каждый ход оно должно менять свою четность",
+  "(4,5) Сделай один свой кубик особым. До конца матча выпавшее на нём значение будет учитываться при следующей атаке дважды в формуле. Выпавшее значение должно быть четным, и каждый ход оно должно менять свою четность",
+  "(3,1) Сделай один свой кубик особым. До конца матча выпавшее на нём значение будет учитываться при следующей атаке дважды в формуле. Выпавшее значение должно быть четным, и каждый ход оно должно менять свою четность",
+  "(3) Обменяйся руками с противником",
+  "(4) Обменяйся руками с противником",
+  "(5) Обменяйся руками с противником",
+  "(2) Каждый игрок скидывает карту с руки, кроме тебя",
+  "(5) Каждый игрок скидывает карту с руки, кроме тебя",
+  "(1) Каждый игрок скидывает карту с руки, кроме тебя",
+  "(6) Каждый берёт играющую карту с верху колоды",
+  "(5) Каждый берёт играющую карту с верху колоды",
+  "(4) Каждый берёт играющую карту с верху колоды",
+  "(1,6) Все игроки скидывают свои карты с руки",
+  "(4,2) Сделай свой кубик особым: до конца матча переворачивай грань кубика на противоположную выпавшей.",
+  "(1,2) Сделай свой кубик особым: до конца матча переворачивай грань кубика на противоположную выпавшей.",
+  "(5,3) Сделай свой кубик особым: до конца матча переворачивай грань кубика на противоположную выпавшей.",
+  "(3,3,3) Заставь каждого игрока включая себя обменяться королями по часовой стрелке, а затем обменяться играющими картами против часовой стрелки",
+  "(4) Получи 3 урона и уничтожь короля соперника",
+  "(2) Получи 3 урона и уничтожь короля соперника",
+  "(5) Получи 3 урона и уничтожь короля соперника"
+];
+
+/* ================= СОСТОЯНИЕ ================= */
+let counter = 1;
+let players = [];           // {id, name, seat, zones:{table:[], near:[]}, battleDice:[]}
+let playerSeq = 0;
+let phase = 'idle';         // idle | trade | battle
+let deckKings = shuffle([...KING_CARDS]);
+let deckPlaying = shuffle([...PLAYING_CARDS]);
+const SEATS = ['top','right','bottom','left'];
+
+/* ================= УТИЛИТЫ ================= */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+function rollDie(){ return 1 + Math.floor(Math.random()*6); }
+function makeDie(value){
+  const d = document.createElement('div');
+  d.className = 'die';
+  d.textContent = value;
+  d.draggable = true;
+  d.dataset.value = value;
+  d.addEventListener('dragstart', e=>{
+    e.dataTransfer.setData('text/plain', JSON.stringify({type:'die', value}));
+    d.classList.add('dragging');
+  });
+  d.addEventListener('dragend', ()=> d.classList.remove('dragging'));
+  return d;
+}
+function makeCard(text, deckType){
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.draggable = true;
+  const m = text.match(/^\(([^)]+)\)\s*(.*)$/s);
+  const cost = m ? m[1] : '';
+  const body = m ? m[2] : text;
+  c.innerHTML = `<span class="cost">${cost}</span><div class="ctext">${body}</div>`;
+  c.dataset.deck = deckType;
+  c.title = text;
+  c.addEventListener('dragstart', e=>{
+    e.dataTransfer.setData('text/plain', JSON.stringify({type:'card', text, deckType}));
+    c.classList.add('dragging');
+  });
+  c.addEventListener('dragend', ()=> c.classList.remove('dragging'));
+  return c;
+}
+
+/* ================= СЧЁТЧИК ================= */
+const counterVal = document.getElementById('counter-val');
+document.getElementById('counter-plus').onclick = ()=>{ counter++; counterVal.textContent = counter; };
+document.getElementById('counter-minus').onclick = ()=>{ counter--; counterVal.textContent = counter; };
+
+/* ================= ИГРОКИ ================= */
+const stage = document.getElementById('stage');
+const addSeatBtn = document.getElementById('add-seat');
+
+function nextFreeSeat(){
+  for(const s of SEATS){ if(!players.find(p=>p.seat===s)) return s; }
+  return null;
+}
+function addPlayer(){
+  const seat = nextFreeSeat();
+  if(!seat) return;
+  const id = ++playerSeq;
+  const p = { id, name:'Игрок '+id, seat, zones:{table:[], near:[]}, battleDice:[] };
+  players.push(p);
+  renderSeat(p);
+  updateRevealed();
+}
+
+function renderSeat(p){
+  const el = document.createElement('div');
+  el.className = 'seat ' + p.seat;
+  el.dataset.playerId = p.id;
+  el.innerHTML = `
+    <div class="name"><span>${p.name}</span><button title="Убрать">✕</button></div>
+    <div class="zones">
+      <div class="zone" data-zone="table"><div class="ztitle">На столе</div></div>
+      <div class="zone" data-zone="near"><div class="ztitle">Возле игрока</div></div>
+    </div>
+    <div class="battle-dice" data-battle></div>
+  `;
+  el.querySelector('.name button').onclick = ()=> removePlayer(p.id);
+  // drop-зоны
+  el.querySelectorAll('.zone').forEach(z=>{
+    z.addEventListener('dragover', e=>{ e.preventDefault(); z.style.borderColor = 'var(--accent)'; });
+    z.addEventListener('dragleave', ()=> z.style.borderColor = '');
+    z.addEventListener('drop', e=>{
+      e.preventDefault(); z.style.borderColor = '';
+      handleDrop(e, z, p);
+    });
+  });
+  stage.appendChild(el);
+  p.el = el;
+}
+
+function removePlayer(id){
+  const idx = players.findIndex(p=>p.id===id);
+  if(idx<0) return;
+  players[idx].el.remove();
+  players.splice(idx,1);
+  updateRevealed();
+}
+
+/* ================= DRAG & DROP ================= */
+function handleDrop(e, targetEl, player){
+  let data;
+  try{ data = JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
+  if(data.type === 'die'){
+    const die = makeDie(data.value);
+    targetEl.appendChild(die);
+  } else if(data.type === 'card'){
+    const card = makeCard(data.text, data.deckType);
+    targetEl.appendChild(card);
+  }
+  e.stopPropagation();
+}
+
+// Сброс в центр стола (кости торгов)
+const center = document.getElementById('center');
+center.addEventListener('dragover', e=> e.preventDefault());
+center.addEventListener('drop', e=>{
+  e.preventDefault();
+  let data;
+  try{ data = JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
+  if(data.type === 'die'){
+    // в центр возвращаем только в зону торговых костей
+    const tradeZone = document.getElementById('trade-dice');
+    if(tradeZone.contains(e.target) || e.target === tradeZone){
+      tradeZone.appendChild(makeDie(data.value));
+    }
+  }
+});
+
+/* ================= ФАЗЫ ================= */
+const btnTrade = document.getElementById('btn-trade');
+const btnBattle = document.getElementById('btn-battle');
+const phaseIndicator = document.getElementById('phase-indicator');
+const tradeDiceZone = document.getElementById('trade-dice');
+
+function clearBattleDice(){
+  players.forEach(p=>{
+    const bd = p.el.querySelector('[data-battle]');
+    if(bd) bd.innerHTML = '';
+    p.battleDice = [];
+  });
+}
+
+btnTrade.onclick = ()=>{
+  phase = 'trade';
+  btnTrade.classList.add('active');
+  btnBattle.classList.remove('active');
+  phaseIndicator.textContent = 'Фаза торгов';
+  // очистить боевые кости
+  clearBattleDice();
+  // бросить 5к6 за каждого игрока
+  tradeDiceZone.innerHTML = '';
+  const n = players.length || 1;
+  for(let i=0;i<n*5;i++){
+    tradeDiceZone.appendChild(makeDie(rollDie()));
+  }
+};
+
+btnBattle.onclick = ()=>{
+  phase = 'battle';
+  btnBattle.classList.add('active');
+  btnTrade.classList.remove('active');
+  phaseIndicator.textContent = 'Фаза боёв';
+  // убрать торговые кости
+  tradeDiceZone.innerHTML = '';
+  // выдать каждому 5 костей
+  players.forEach(p=>{
+    const bd = p.el.querySelector('[data-battle]');
+    bd.innerHTML = '';
+    p.battleDice = [];
+    for(let i=0;i<5;i++){
+      const die = makeDie(rollDie());
+      die.addEventListener('click', ()=>{
+        die.classList.toggle('selected');
+      });
+      bd.appendChild(die);
+      p.battleDice.push(die);
+    }
+    // кнопка «бросить выбранные»
+    if(!bd.parentElement.querySelector('.roll-bar')){
+      const bar = document.createElement('div');
+      bar.className = 'roll-bar';
+      const rollSel = document.createElement('button');
+      rollSel.className = 'btn';
+      rollSel.textContent = 'Бросить выбранные';
+      rollSel.onclick = ()=>{
+        const selected = [...bd.querySelectorAll('.die.selected')];
+        if(selected.length===0) return;
+        selected.forEach(d=>{
+          const v = rollDie();
+          d.textContent = v;
+          d.dataset.value = v;
+          d.classList.remove('selected');
+          d.classList.add('rolling');
+          setTimeout(()=> d.classList.remove('rolling'), 450);
+        });
+      };
+      const rollAll = document.createElement('button');
+      rollAll.className = 'btn';
+      rollAll.textContent = 'Бросить все';
+      rollAll.onclick = ()=>{
+        [...bd.querySelectorAll('.die')].forEach(d=>{
+          const v = rollDie();
+          d.textContent = v;
+          d.dataset.value = v;
+          d.classList.remove('selected');
+          d.classList.add('rolling');
+          setTimeout(()=> d.classList.remove('rolling'), 450);
+        });
+      };
+      bar.appendChild(rollSel);
+      bar.appendChild(rollAll);
+      bd.parentElement.appendChild(bar);
+    }
+  });
+};
+
+/* ================= КОЛОДЫ ================= */
+const deckKingsEl = document.getElementById('deck-kings');
+const deckPlayingEl = document.getElementById('deck-playing');
+const deckKingsCount = document.getElementById('deck-kings-count');
+const deckPlayingCount = document.getElementById('deck-playing-count');
+const revealedKings = document.getElementById('revealed-kings');
+const revealedPlaying = document.getElementById('revealed-playing');
+
+function drawFromDeck(deckType){
+  let arr, revealedEl;
+  if(deckType==='kings'){ arr = deckKings; revealedEl = revealedKings; }
+  else { arr = deckPlaying; revealedEl = revealedPlaying; }
+  if(arr.length===0) return;
+  const text = arr.pop();
+  const card = makeCard(text, deckType);
+  revealedEl.appendChild(card);
+  updateDeckCounts();
+  updateRevealed();
+}
+deckKingsEl.onclick = ()=> drawFromDeck('kings');
+deckPlayingEl.onclick = ()=> drawFromDeck('playing');
+
+function updateDeckCounts(){
+  deckKingsCount.textContent = deckKings.length;
+  deckPlayingCount.textContent = deckPlaying.length;
+}
+function updateRevealed(){
+  // держим в открытую не больше, чем игроков (минимум 1)
+  const limit = Math.max(1, players.length);
+  while(revealedKings.children.length > limit){
+    revealedKings.removeChild(revealedKings.lastChild);
+  }
+  while(revealedPlaying.children.length > limit){
+    revealedPlaying.removeChild(revealedPlaying.lastChild);
+  }
+}
+updateDeckCounts();
+
+/* ================= СТАРТ ================= */
+addSeatBtn.onclick = addPlayer;
+// Можно сразу добавить одного игрока для удобства
+addPlayer();
+</script>
+</body>
+</html>
