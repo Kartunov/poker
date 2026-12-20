@@ -19,7 +19,6 @@
   }
   #app{display:grid; grid-template-columns: 90px 1fr 220px; height:100vh; gap:0;}
 
-  /* левый счётчик */
   #counter{
     background:var(--panel); border-right:1px solid var(--line);
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
@@ -36,7 +35,6 @@
   .btn:active{transform:scale(.96)}
   .btn.plus{color:#8fd694} .btn.minus{color:#e08a7a}
 
-  /* центр — стол */
   #stage{position:relative; overflow:hidden; padding:10px;}
   #table{
     position:absolute; inset:0; margin:auto;
@@ -47,12 +45,11 @@
     border:14px solid var(--table-edge);
     box-shadow: inset 0 0 60px rgba(0,0,0,.6), var(--shadow);
   }
-  /* зоны игроков вокруг стола */
   .seat{
     position:absolute; width:230px; min-height:120px;
     background:rgba(0,0,0,.28); border:1px dashed rgba(224,164,58,.35);
     border-radius:14px; padding:8px; display:flex; flex-direction:column; gap:6px;
-    transition:.2s;
+    transition:.2s; z-index:10;
   }
   .seat.top{top:2%; left:50%; transform:translateX(-50%)}
   .seat.right{right:2%; top:50%; transform:translateY(-50%)}
@@ -69,21 +66,19 @@
   }
   .zone .ztitle{font-size:9px; color:var(--muted); width:100%; text-transform:uppercase; letter-spacing:.08em}
 
-  /* кнопка добавить игрока */
   .add-seat{
     position:absolute; width:54px; height:54px; border-radius:50%;
     background:var(--panel-2); border:2px dashed var(--accent); color:var(--accent);
     font-size:28px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;
-    transition:.2s;
+    transition:.2s; z-index:20;
   }
   .add-seat:hover{background:var(--accent); color:#1a120c; transform:scale(1.08)}
   .add-seat.top{top:50%; left:50%; transform:translate(-50%,-50%)}
 
-  /* центр стола: кости торгов и колоды */
   #center{
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:62%; height:62%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
-    pointer-events:none;
+    width:64%; height:66%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+    pointer-events:none; z-index:5;
   }
   #center > *{pointer-events:auto}
   .label{font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); text-align:center}
@@ -106,7 +101,6 @@
     border-radius:50%; width:22px; height:22px; font-size:11px; display:flex; align-items:center; justify-content:center}
   .revealed{display:flex; gap:6px; flex-wrap:wrap; justify-content:center; max-width:420px}
 
-  /* карты */
   .card{
     width:66px; height:92px; border-radius:7px; background:var(--card); color:var(--card-text);
     border:1px solid #b9a98f; box-shadow:0 3px 8px rgba(0,0,0,.4);
@@ -122,7 +116,6 @@
   .card .ctext{font-size:7.6px; margin-top:2px; word-break:break-word}
   .card.dragging{opacity:.4}
 
-  /* кости */
   .die{
     width:34px; height:34px; border-radius:7px; background:#f7f1e4; color:#1f1812;
     display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:800;
@@ -135,7 +128,6 @@
   .die.rolling{animation:roll .45s ease}
   @keyframes roll{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(1.15)}100%{transform:rotate(360deg) scale(1)}}
 
-  /* правая панель */
   #side{
     background:var(--panel); border-left:1px solid var(--line);
     padding:14px; display:flex; flex-direction:column; gap:10px;
@@ -148,7 +140,6 @@
   #side .phase-btn.battle.active{background:#4a2a24; color:#ffd6cc}
   #phase-indicator{margin-top:auto; font-size:12px; color:var(--muted); text-align:center; padding:8px; border-top:1px solid var(--line)}
 
-  /* зона игрока: кнопки броска */
   .roll-bar{display:flex; gap:4px; margin-top:2px}
   .roll-bar .btn{padding:4px 6px; font-size:10px; border-radius:6px}
   .battle-dice{display:flex; flex-wrap:wrap; gap:5px; min-height:36px; padding:4px; border-radius:8px; background:rgba(255,255,255,.04)}
@@ -156,12 +147,21 @@
   .hint{font-size:10px; color:var(--muted); text-align:center; line-height:1.3}
   ::-webkit-scrollbar{width:6px;height:6px}
   ::-webkit-scrollbar-thumb{background:#4a3b2f;border-radius:3px}
+
+  /* стопка сброса */
+  #discard{
+    width:150px; min-height:70px; border-radius:12px;
+    border:2px dashed #7a5a4a; background:rgba(120,60,40,.15);
+    display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; justify-content:center;
+    padding:6px; transition:.15s;
+  }
+  #discard.drag-over{border-color:var(--accent-2); background:rgba(200,85,61,.25)}
+  #discard .discard-title{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#c08a7a; width:100%; text-align:center; pointer-events:none}
 </style>
 </head>
 <body>
 <div id="app">
 
-  <!-- СЧЁТЧИК -->
   <div id="counter">
     <div class="label">Счётчик</div>
     <div class="val" id="counter-val">1</div>
@@ -169,7 +169,6 @@
     <button class="btn minus" id="counter-minus">−</button>
   </div>
 
-  <!-- СТОЛ -->
   <div id="stage">
     <div id="table"></div>
     <div id="center">
@@ -185,12 +184,14 @@
       </div>
       <div class="revealed" id="revealed-kings"></div>
       <div class="revealed" id="revealed-playing"></div>
-      <div class="hint">Клик по колоде — открыть верхнюю карту. Карты и кости можно перетаскивать.</div>
+      <div id="discard">
+        <div class="discard-title">Сброс</div>
+      </div>
+      <div class="hint">Клик по колоде — открыть верхнюю карту. Карты, кости и сброс перетаскиваются.</div>
     </div>
     <button class="add-seat" id="add-seat" title="Добавить игрока">+</button>
   </div>
 
-  <!-- ПРАВАЯ ПАНЕЛЬ -->
   <div id="side">
     <h3>Фазы</h3>
     <button class="btn phase-btn trade" id="btn-trade">Фаза торгов</button>
@@ -486,9 +487,9 @@ const PLAYING_CARDS = [
 
 /* ================= СОСТОЯНИЕ ================= */
 let counter = 1;
-let players = [];           // {id, name, seat, zones:{table:[], near:[]}, battleDice:[]}
+let players = [];
 let playerSeq = 0;
-let phase = 'idle';         // idle | trade | battle
+let phase = 'idle';
 let deckKings = shuffle([...KING_CARDS]);
 let deckPlaying = shuffle([...PLAYING_CARDS]);
 const SEATS = ['top','right','bottom','left'];
@@ -496,6 +497,7 @@ const SEATS = ['top','right','bottom','left'];
 /* ================= УТИЛИТЫ ================= */
 function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
 function rollDie(){ return 1 + Math.floor(Math.random()*6); }
+
 function makeDie(value){
   const d = document.createElement('div');
   d.className = 'die';
@@ -505,10 +507,16 @@ function makeDie(value){
   d.addEventListener('dragstart', e=>{
     e.dataTransfer.setData('text/plain', JSON.stringify({type:'die', value}));
     d.classList.add('dragging');
+    // запоминаем источник, чтобы при успешном дропе удалить оригинал
+    window.__dragSrc = d;
   });
-  d.addEventListener('dragend', ()=> d.classList.remove('dragging'));
+  d.addEventListener('dragend', ()=>{
+    d.classList.remove('dragging');
+    window.__dragSrc = null;
+  });
   return d;
 }
+
 function makeCard(text, deckType){
   const c = document.createElement('div');
   c.className = 'card';
@@ -518,12 +526,17 @@ function makeCard(text, deckType){
   const body = m ? m[2] : text;
   c.innerHTML = `<span class="cost">${cost}</span><div class="ctext">${body}</div>`;
   c.dataset.deck = deckType;
+  c.dataset.text = text;
   c.title = text;
   c.addEventListener('dragstart', e=>{
     e.dataTransfer.setData('text/plain', JSON.stringify({type:'card', text, deckType}));
     c.classList.add('dragging');
+    window.__dragSrc = c;
   });
-  c.addEventListener('dragend', ()=> c.classList.remove('dragging'));
+  c.addEventListener('dragend', ()=>{
+    c.classList.remove('dragging');
+    window.__dragSrc = null;
+  });
   return c;
 }
 
@@ -563,13 +576,12 @@ function renderSeat(p){
     <div class="battle-dice" data-battle></div>
   `;
   el.querySelector('.name button').onclick = ()=> removePlayer(p.id);
-  // drop-зоны
   el.querySelectorAll('.zone').forEach(z=>{
     z.addEventListener('dragover', e=>{ e.preventDefault(); z.style.borderColor = 'var(--accent)'; });
     z.addEventListener('dragleave', ()=> z.style.borderColor = '');
     z.addEventListener('drop', e=>{
       e.preventDefault(); z.style.borderColor = '';
-      handleDrop(e, z, p);
+      handleDrop(e, z, p, false);
     });
   });
   stage.appendChild(el);
@@ -585,32 +597,40 @@ function removePlayer(id){
 }
 
 /* ================= DRAG & DROP ================= */
-function handleDrop(e, targetEl, player){
+// move=true — перемещаем (удаляем источник), false — копируем (используется редко)
+function handleDrop(e, targetEl, player, move){
   let data;
   try{ data = JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
+  const src = window.__dragSrc;
+
   if(data.type === 'die'){
-    const die = makeDie(data.value);
-    targetEl.appendChild(die);
+    // если источник в центре торгов — переносим (исчезает из центра)
+    const fromTrade = src && tradeDiceZone.contains(src);
+    if(fromTrade || move){
+      targetEl.appendChild(makeDie(data.value));
+      if(src) src.remove();
+    } else {
+      targetEl.appendChild(makeDie(data.value));
+    }
   } else if(data.type === 'card'){
-    const card = makeCard(data.text, data.deckType);
-    targetEl.appendChild(card);
+    targetEl.appendChild(makeCard(data.text, data.deckType));
+    if(src) src.remove();
   }
   e.stopPropagation();
 }
 
-// Сброс в центр стола (кости торгов)
-const center = document.getElementById('center');
-center.addEventListener('dragover', e=> e.preventDefault());
-center.addEventListener('drop', e=>{
+/* ================= СТОПКА СБРОСА ================= */
+const discardEl = document.getElementById('discard');
+discardEl.addEventListener('dragover', e=>{ e.preventDefault(); discardEl.classList.add('drag-over'); });
+discardEl.addEventListener('dragleave', ()=> discardEl.classList.remove('drag-over'));
+discardEl.addEventListener('drop', e=>{
   e.preventDefault();
-  let data;
-  try{ data = JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
-  if(data.type === 'die'){
-    // в центр возвращаем только в зону торговых костей
-    const tradeZone = document.getElementById('trade-dice');
-    if(tradeZone.contains(e.target) || e.target === tradeZone){
-      tradeZone.appendChild(makeDie(data.value));
-    }
+  discardEl.classList.remove('drag-over');
+  const src = window.__dragSrc;
+  if(src){
+    // просто уничтожаем перетаскиваемый элемент
+    src.remove();
+    window.__dragSrc = null;
   }
 });
 
@@ -633,9 +653,7 @@ btnTrade.onclick = ()=>{
   btnTrade.classList.add('active');
   btnBattle.classList.remove('active');
   phaseIndicator.textContent = 'Фаза торгов';
-  // очистить боевые кости
   clearBattleDice();
-  // бросить 5к6 за каждого игрока
   tradeDiceZone.innerHTML = '';
   const n = players.length || 1;
   for(let i=0;i<n*5;i++){
@@ -648,22 +666,17 @@ btnBattle.onclick = ()=>{
   btnBattle.classList.add('active');
   btnTrade.classList.remove('active');
   phaseIndicator.textContent = 'Фаза боёв';
-  // убрать торговые кости
   tradeDiceZone.innerHTML = '';
-  // выдать каждому 5 костей
   players.forEach(p=>{
     const bd = p.el.querySelector('[data-battle]');
     bd.innerHTML = '';
     p.battleDice = [];
     for(let i=0;i<5;i++){
       const die = makeDie(rollDie());
-      die.addEventListener('click', ()=>{
-        die.classList.toggle('selected');
-      });
+      die.addEventListener('click', ()=> die.classList.toggle('selected'));
       bd.appendChild(die);
       p.battleDice.push(die);
     }
-    // кнопка «бросить выбранные»
     if(!bd.parentElement.querySelector('.roll-bar')){
       const bar = document.createElement('div');
       bar.className = 'roll-bar';
@@ -728,21 +741,46 @@ function updateDeckCounts(){
   deckKingsCount.textContent = deckKings.length;
   deckPlayingCount.textContent = deckPlaying.length;
 }
+
+// Сколько открытых карт должно быть на столе = число игроков (минимум 1)
+function targetRevealedCount(){
+  return Math.max(1, players.length);
+}
+
+// Дозаполняем открытые карты до нужного количества, беря из колоды
+function refillRevealed(){
+  const need = targetRevealedCount();
+  while(revealedKings.children.length < need && deckKings.length > 0){
+    const text = deckKings.pop();
+    revealedKings.appendChild(makeCard(text, 'kings'));
+  }
+  while(revealedPlaying.children.length < need && deckPlaying.length > 0){
+    const text = deckPlaying.pop();
+    revealedPlaying.appendChild(makeCard(text, 'playing'));
+  }
+  updateDeckCounts();
+}
+
 function updateRevealed(){
-  // держим в открытую не больше, чем игроков (минимум 1)
-  const limit = Math.max(1, players.length);
+  // если игроков стало меньше — лишние открытые карты убираем (в сброс, не в колоду)
+  const limit = targetRevealedCount();
   while(revealedKings.children.length > limit){
     revealedKings.removeChild(revealedKings.lastChild);
   }
   while(revealedPlaying.children.length > limit){
     revealedPlaying.removeChild(revealedPlaying.lastChild);
   }
+  refillRevealed();
 }
 updateDeckCounts();
 
+// Наблюдаем за открытыми зонами: если карту утащили/сбросили — добираем новую
+const revealedObserver = new MutationObserver(()=> refillRevealed());
+revealedObserver.observe(revealedKings, {childList:true});
+revealedObserver.observe(revealedPlaying, {childList:true});
+
 /* ================= СТАРТ ================= */
 addSeatBtn.onclick = addPlayer;
-// Можно сразу добавить одного игрока для удобства
 addPlayer();
 </script>
 </body>
